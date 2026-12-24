@@ -1,144 +1,204 @@
 // The «Сила» page. Shows what the phone sent; the program and its decisions live in the phone app.
 // Body shapes: react-native-body-highlighter, MIT, Copyright (c) 2022 ELABBASSI Hicham (body-shapes-LICENSE.txt)
 
-// Share of work, the main muscle = 1. Pull-up: mean EMG from Youdas 2010 (PMID 21068680); forearms were
-// not measured there, 0.5 is an estimate: they hold the bar. Hanging knee raise: PMID 16649890, rounded.
-const MUSCLES = {
-  lats: { n: 'Найширші м’язи спини', s: 'Найширші', pullUp: 1, kneeRaise: 0.4 },
-  biceps: { n: 'Біцепси', pullUp: 0.71 },
-  cuff: { n: 'Підостьові м’язи', s: 'Підостьові', pullUp: 0.61 },
-  forearm: { n: 'Передпліччя', pullUp: 0.5 },
-  trap: { n: 'Трапеція', pullUp: 0.41 },
-  chest: { n: 'Груди', pullUp: 0.41 },
-  erector: { n: 'Розгиначі спини', pullUp: 0.33 },
-  oblique: { n: 'Косі м’язи живота', s: 'Косі', pullUp: 0.27, kneeRaise: 0.7 },
-  abs: { n: 'Прес', kneeRaise: 1 },
-  quads: { n: 'Квадрицепси' }, delts: { n: 'Дельти' }, triceps: { n: 'Трицепси' }, glutes: { n: 'Сідниці' },
-  hams: { n: 'Задня поверхня стегна' }, adductors: { n: 'Привідні м’язи стегна' }, calves: { n: 'Литки' },
+// n: the exercise, d: what a workout with it is called, v: its variants
+const EXERCISES = {
+  pullUp: { n: 'Підтягування', d: 'Спина' },
+  kneeRaise: { n: 'Підйом колін', d: 'Прес', v: { knees: 'коліна', chest: 'коліна до грудей', straight: 'прямі ноги' } },
+  pushUp: { n: 'Віджимання', d: 'Груди', v: { knees: 'з колін', regular: 'звичайні', feetUp: 'ноги на стільці' } },
+  squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: 'звичайні', split: 'болгарські' } },
 };
-const EXERCISES = { pullUp: 'Підтягування', kneeRaise: 'Підйом колін у висі', pushUp: 'Віджимання', squat: 'Присідання' };
-const MEASURES = { weight: 'Вага, кг', waist: 'Талія, см' };
+// Share of work, the main muscle = 1.
+// Pull-up: mean EMG from Youdas 2010 (PMID 21068680); the forearms were not measured, 0.5 is an estimate: they hold the bar.
+// Hanging knee raise: PMID 16649890, rounded.
+// Push-up: Youdas 2010 (PMID 20664364), chest 95-105 % and triceps 73-109 % of the maximum. Estimates: delts (only the
+// back part was measured there, the front part does the work), abs, oblique.
+// Squat: all estimates, no measurement without a weight was found. The order of thighs and glutes is that of the
+// single-leg exercises in PMID 32236133.
+const MUSCLES = {
+  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, kneeRaise: 0.4 } },
+  biceps: { n: 'Біцепси', by: { pullUp: 0.71 } },
+  cuff: { n: 'Підостьові м’язи', by: { pullUp: 0.61 } },
+  forearm: { n: 'Передпліччя', by: { pullUp: 0.5 } },
+  trap: { n: 'Трапеція', by: { pullUp: 0.41 } },
+  chest: { n: 'Груди', by: { pushUp: 1, pullUp: 0.41 } },
+  erector: { n: 'Розгиначі спини', by: { pullUp: 0.33, squat: 0.3 } },
+  oblique: { n: 'Косі м’язи живота', by: { kneeRaise: 0.7, pushUp: 0.3, pullUp: 0.27 } },
+  abs: { n: 'Прес', by: { kneeRaise: 1, pushUp: 0.3 } },
+  quads: { n: 'Квадрицепси', by: { squat: 1 } },
+  delts: { n: 'Дельти', by: { pushUp: 0.6 } },
+  triceps: { n: 'Трицепси', by: { pushUp: 0.9 } },
+  glutes: { n: 'Сідниці', by: { squat: 0.6 } },
+  hams: { n: 'Задня поверхня стегна', by: { squat: 0.3 } },
+  adductors: { n: 'Привідні м’язи стегна', by: { squat: 0.4 } },
+  calves: { n: 'Литки', by: { squat: 0.2 } },
+};
+const GROUPS = { lats: 'Спина', biceps: 'Біцепси', chest: 'Груди', triceps: 'Трицепси', delts: 'Плечі', abs: 'Прес', quads: 'Стегна', glutes: 'Сідниці' };
+const MEASURES = { weight: ['Вага', 'кг'], waist: ['Талія', 'см'] };
+const PLACES = { elbow: 'лікоть', shoulder: 'плече', knee: 'коліно', back: 'поперек' };
 const COOL = 7; // days until a muscle is shown as cold
-const AHEAD = 10; // days the slider goes into the future
+const WORKS = 0.6; // from this share on a set counts for the muscle
+const GROWTH = 10; // sets in 7 days: an orientation, not a goal
+const VALID = 14; // days after the last workout until `coming` is out of date
+const PAST = 90; // days on the strip at once; «Раніше» adds as many
+const FEWEST = 21; // days on the strip, so that they are not stretched in the first weeks
 const HEAT = {
-  dark: [[0, [56, 59, 64]], [0.3, [112, 62, 42]], [0.7, [224, 100, 42]], [1, [255, 176, 124]]],
-  light: [[0, [214, 217, 222]], [0.3, [244, 200, 170]], [0.7, [232, 118, 58]], [1, [178, 58, 8]]],
+  dark: [[0, [62, 67, 77]], [0.3, [122, 68, 46]], [0.7, [228, 104, 45]], [1, [255, 180, 128]]],
+  light: [[0, [206, 211, 218]], [0.3, [244, 200, 170]], [0.7, [232, 118, 58]], [1, [178, 58, 8]]],
 };
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const max = (a) => a.reduce((x, y) => Math.max(x, y), 0);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const low = (s) => s[0].toLowerCase() + s.slice(1);
 const num = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 const plural = (n, a, b, c) =>
   n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c;
-const reps = (n) => `${n} ${plural(n, 'повтор', 'повтори', 'повторів')}`;
-const days = (n) => `${n} ${plural(n, 'день', 'дні', 'днів')}`;
-const role = (v) => (v >= 0.9 ? 'Головний м’яз' : v >= 0.6 ? 'Працює сильно' : v >= 0.4 ? 'Працює помірно' : 'Трохи допомагає');
+const role = (v) => (v >= 0.9 ? 'головний м’яз' : v >= 0.6 ? 'працює сильно' : v >= 0.4 ? 'працює помірно' : 'трохи допомагає');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const label = (name) => EXERCISES[name] || esc(name);
+const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
+// These four return HTML: what the page does not know is shown as it came, escaped
+const label = (e) => own(EXERCISES, e.name)?.n ?? esc(e.name);
+const variant = (e) => (e.variant ? own(own(EXERCISES, e.name)?.v, e.variant) ?? esc(e.variant) : '');
+const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? esc(e.sets.join(', ')) : 'скільки зможеш');
+const title = (exercises) => {
+  const [first, ...rest] = new Set(exercises.map((e) => own(EXERCISES, e.name)?.d ?? esc(e.name)));
+  return rest.length ? `${[first, ...rest.slice(0, -1).map(low)].join(', ')} і ${low(rest.at(-1))}` : first;
+};
+
+const share = (m, e) => own(MUSCLES[m].by, e.name) || 0;
+/** What was really done of a workout. */
+const real = (w) => { const done = w.exercises.filter((e) => max(e.sets) > 0); return done.length ? done : w.exercises; };
+const same = (a) => (b) => a.name === b.name && (a.variant || '') === (b.variant || '');
 
 // A day is counted from 1970 in the dates of Home Assistant's time zone: summer time never shifts it, and
 // a browser in another country shows the same days.
-const clocks = {};
-const dayOf = (d, zone) =>
-  parseDay((clocks[zone] ??= new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })).format(d));
+const made = {}; // a formatter is slow to make
+const format = (lang, o, d) => (made[lang + JSON.stringify(o)] ??= new Intl.DateTimeFormat(lang, o)).format(d);
+const dayOf = (d, zone) => parseDay(format('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }, d));
 const parseDay = (s) => Math.round(Date.parse(`${s}T00:00:00Z`) / 864e5);
-const fmt = (d, o) => new Date(d * 864e5).toLocaleDateString('uk', { ...o, timeZone: 'UTC' });
+const fmt = (d, o) => format('uk', { ...o, timeZone: 'UTC' }, d * 864e5);
 const long = (d) => fmt(d, { day: 'numeric', month: 'long' });
 const full = (d) => `${cap(fmt(d, { weekday: 'long' }))}, ${long(d)}`;
 
 export class Model {
   constructor(data, today, zone) {
     this.today = today;
-    this.list = data.workouts.map((w) => ({ ...w, day: dayOf(new Date(w.start), zone) }));
-    this.next = data.next;
+    this.zone = zone;
+    this.list = data.workouts.map((w) => ({ ...w, at: Date.parse(w.start), day: dayOf(new Date(w.start), zone) }));
+    this.last = this.list.at(-1).day;
     this.program = data.program;
-    this.body = Object.entries(data.body || {})
-      .map(([name, points]) => ({ name, points: Object.entries(points).map(([d, v]) => [parseDay(d), v]).sort((a, b) => a[0] - b[0]) }))
-      .filter((b) => MEASURES[b.name] && b.points.length);
+    this.body = data.body || {};
+    // An app older than `coming` sends only `next`, the day of the next pull-ups
+    const { coming, next } = data;
+    const plans = coming || (next ? [{ date: next.date, exercises: [{ ...next, name: next.exercise || 'pullUp' }] }] : []);
+    this.stale = plans.length > 0 && today > (coming ? this.last + VALID : parseDay(next.validUntil));
+    // `date` is the first day the workout may be done. When the nearest one is late, it is shown on today; the ones
+    // after it move too, and only the phone knows where to, so they have no day until the next report.
+    const late = plans.length > 0 && parseDay(plans[0].date) < today;
+    this.plans = this.stale ? [] : plans.map((p, i) => (i ? { ...p, day: late ? null : parseDay(p.date) } : { ...p, late, day: Math.max(today, parseDay(p.date)) }));
   }
-  work(m, w) {
-    return w.exercises.filter((e) => MUSCLES[m][e.name] > 0).map((e) => ({ name: e.name, share: MUSCLES[m][e.name], reps: sum(e.sets) }));
-  }
-  total(m, from, to) {
-    return sum(this.list.filter((w) => w.day > from && w.day <= to).flatMap((w) => this.work(m, w).map((x) => x.reps)));
-  }
-  lastDay(m, day) {
-    return this.list.filter((w) => w.day <= day && this.work(m, w).length).at(-1)?.day;
+  /** Exercises of a workout that load the muscle. */
+  work(m, w, least = 0) {
+    return w.exercises.filter((e) => share(m, e) > 0 && share(m, e) >= least && max(e.sets) > 0);
   }
   heat(m, day) {
-    return max(this.list.filter((w) => w.day <= day).flatMap((w) => this.work(m, w).map((x) => x.share * (1 - (day - w.day) / COOL))));
+    return max(this.list.filter((w) => w.day <= day).flatMap((w) => this.work(m, w).map((e) => share(m, e) * (1 - (day - w.day) / COOL))));
   }
-  best(w) { return max(w.exercises[0].sets); }
-  reps(w) { return sum(w.exercises[0].sets); }
-  short(w) {
-    const e = w.exercises[0];
+  /** The last day the muscle worked hard, or the last day of one exercise that loads it. */
+  lastDay(m, day, name) {
+    return this.list.findLast((w) => w.day <= day && (name ? this.work(m, w).some((e) => e.name === name) : this.work(m, w, WORKS).length))?.day;
+  }
+  sets(m, day) {
+    const week = this.list.filter((w) => w.day <= day && w.day > day - 7);
+    return sum(week.flatMap((w) => this.work(m, w, WORKS).map((e) => e.sets.filter((n) => n > 0).length)));
+  }
+  record(w, e) {
+    const before = this.list.slice(0, this.list.indexOf(w)).flatMap((x) => x.exercises.filter(same(e)));
+    return max(e.sets) > max(before.flatMap((x) => x.sets));
+  }
+  short(e) {
     return e.test ? 0 : sum(e.plan.map((p, i) => Math.max(0, p - (e.sets[i] || 0))));
   }
 }
 
 const CSS = `
 :host{display:block;min-height:100%;background:var(--primary-background-color);color:var(--ink);font:15px/1.4 var(--ha-font-family-body,Roboto,"Helvetica Neue",Arial,sans-serif);
- --card:var(--ha-card-background,var(--card-background-color,#fff));--ink:var(--primary-text-color);--mute:var(--secondary-text-color);--line:var(--divider-color);--s1:#2a78d6;--dim:#c9d6e6;--miss:#c94f12;--still:#e8eaed;--chip:#e9ebee}
-:host([dark]){--s1:#338ced;--dim:#2b3a4b;--miss:#e76624;--still:#26282b;--chip:#2a2a2a}
-*{box-sizing:border-box}
+ --card:var(--ha-card-background,var(--card-background-color,#fff));--ink:var(--primary-text-color);--mute:var(--secondary-text-color);--line:var(--divider-color);--s1:#2a78d6;--dim:#c9d6e6;--miss:#c94f12;--still:#e3e6ea;--chip:#e9ebee}
+:host([dark]){--s1:#338ced;--dim:#2b3a4b;--miss:#e76624;--still:#26292e;--chip:#2a2d31}
+*{box-sizing:border-box}[hidden]{display:none!important}
 header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;height:var(--header-height,56px);padding:0 8px;background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff);font-size:20px}
-header button{width:48px;height:48px;display:grid;place-items:center}header svg{width:24px;fill:currentColor}header:not(.menu) button{display:none}header:not(.menu){padding-left:16px}
-main{max-width:460px;margin:0 auto;padding:12px 10px 40px}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
-.tabs button{padding:9px;border-radius:9px;color:var(--mute)}.tabs [aria-selected=true]{background:var(--chip);color:var(--ink);font-weight:500}
-:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:8px}
-h2{font-size:16px;font-weight:500;margin:0 0 10px}.big{font-size:25px;font-weight:500;line-height:1.15;margin:0}.sub{color:var(--mute);font-size:14px;margin:2px 0 0}
-.split{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.split svg{flex:none}
-ul{list-style:none;margin:12px 0 0;padding:0}li{padding:8px 0;border-top:1px solid var(--line)}li span,.mutes{color:var(--mute)}
-.bodies{display:grid;grid-template-columns:1fr 1fr;gap:4px;touch-action:manipulation}.bodies svg{width:100%;display:block}
-.m{cursor:pointer;outline:none}.m path{transition:fill .25s;stroke:transparent;stroke-width:16;pointer-events:all}.still path{fill:var(--still)}
-.m.on path{stroke:var(--ink);stroke-width:5}.m:focus-visible path{stroke:var(--s1);stroke-width:7}
-.scale{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:13px;margin:8px 0 0}.scale i{flex:1;height:6px;border-radius:3px}
-.muscle{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.muscle h3{font-size:19px;font-weight:500;margin:0}.muscle p{margin:2px 0 0}
-.weeks{display:flex;gap:10px;align-items:flex-end;margin-top:12px}.weeks div{flex:1;text-align:center;font-size:12.5px;color:var(--mute)}.weeks b{display:block;color:var(--ink);font-weight:500;font-size:14px}.weeks i{display:block;background:var(--s1);border-radius:4px 4px 0 0;margin:2px auto 4px;width:24px;min-height:1px}
-.time{margin-top:14px}.time div{display:flex;justify-content:space-between;align-items:baseline}.time output{font-weight:500}.time button,.link{color:var(--s1);padding:4px 0}
-input[type=range]{width:100%;accent-color:var(--s1);margin:8px 0 0;height:28px}
-.names{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.names button{background:var(--chip);border-radius:9px;padding:7px 11px;font-size:14px}.names button.on{background:var(--ink);color:var(--card)}
-.rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;font-size:13px}.rec b{font-size:28px;font-weight:500;display:block;line-height:1.1}.rec span{color:var(--mute)}
-.row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:end;padding:10px 0;border-top:1px solid var(--line);width:100%;text-align:left}.row small{font-size:13px;color:var(--mute);line-height:1.25}.row .r{text-align:right;font-size:13px}.row .r b{font-size:18px;font-weight:500;display:block}
-.cap{display:flex;justify-content:space-between;gap:12px;color:var(--mute);font-size:13px;margin-top:6px}.chart{margin-top:12px;font-size:14px}.chart svg,#climb{display:block;width:100%;touch-action:pan-y}
-.qr svg{display:block;width:min(260px,100%);height:auto;margin:14px auto;border-radius:8px}.go{display:block;text-align:center;background:var(--s1);color:#fff;border-radius:10px;padding:12px;text-decoration:none;font-weight:500}
-text{font-family:inherit}@media (prefers-reduced-motion:reduce){.m path{transition:none}}`;
+header button{width:48px;height:48px;display:grid;place-items:center}header svg{width:24px;fill:currentColor}header:not(.menu) button{display:none}header:not(.menu){padding-left:20px}
+main{container:page/inline-size}
+.lay{display:grid;gap:22px 28px;max-width:1624px;margin:0 auto;padding:18px 14px 40px}.lay>*{min-width:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+h2{font-size:21px;font-weight:500;line-height:1.2;margin:0}h3{font-size:16px;font-weight:500;margin:0 0 8px}p{margin:0}b{font-weight:500}.mute{color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.strip{position:relative;display:flex;gap:3px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;border-bottom:1px solid var(--line);padding:2px 2px 10px}
+.day,.more{flex:1 0 50px;min-width:50px;border-radius:10px;padding:6px 2px 7px;text-align:center;font-size:12px;line-height:1.25;color:var(--mute)}.more{flex:none;padding:0 12px;color:var(--s1);font-size:14px}
+.day b{display:block;font-size:15px;color:var(--ink);white-space:nowrap}.day[aria-current] b{color:var(--s1)}.day span{display:block;height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.day:disabled{cursor:default;opacity:.55}
+.day:enabled:hover{background:color-mix(in srgb,var(--chip) 60%,transparent)}.day[aria-pressed=true]{background:var(--chip)!important}.day:focus-visible{outline-offset:-2px}
+.day .bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:62px;margin-bottom:6px}.bars.many{gap:1px}.bars i{flex:0 1 4px;min-width:1px;border-radius:2px;background:var(--s1)}.bars i+.gap{margin-left:3px}.bars.plan i{background:none;box-shadow:inset 0 0 0 1px var(--s1)}
+.bodies{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;touch-action:manipulation}.bodies svg{display:block;width:100%;max-height:520px}
+.m{cursor:pointer;outline:none}.m path{transition:fill .25s;stroke:transparent;stroke-width:16;pointer-events:all}.still{fill:var(--still)}
+.m[aria-pressed=true] path{stroke:var(--ink);stroke-width:5}.m:focus-visible path{stroke:var(--s1);stroke-width:7}
+.scale{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin-top:12px}.scale i{flex:1;height:6px;border-radius:3px}
+.muscle{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:14px}.muscle h3{margin:0;flex:1 0 100%}
+.side{container:side/inline-size;display:grid;gap:22px;align-content:start}.duo{display:grid;gap:14px}
+.exs{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:flex-end;margin-top:16px}.exs>div{min-width:0}.cols{display:flex;align-items:flex-end;gap:7px;margin-bottom:8px}.cols div{width:24px;min-width:4px;display:flex;flex-direction:column;gap:var(--gap)}
+.cols i{height:var(--h);border-radius:4px;background:var(--s1)}.cols .o{background:none;box-shadow:inset 0 0 0 1.5px var(--s1)}.cols .miss{background:none;box-shadow:inset 0 0 0 1.5px var(--miss)}
+.facts{display:flex;flex-wrap:wrap;gap:4px 26px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.now>h2:not(:first-child){margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.plan>*{display:block}.next .plan{display:block;width:100%;padding:12px 0}.next .plan+.plan{border-top:1px solid var(--line)}.next h3+.plan{padding-top:4px}.next .plan:last-child{padding-bottom:0}.next b{font-size:17px}.next small{font-size:14px;margin-top:4px}
+.row,.goal{display:grid;grid-template-columns:88px 1fr 26px 96px;gap:12px;align-items:center;width:100%;padding:7px 8px;border-radius:8px}.row:hover{background:color-mix(in srgb,var(--chip) 60%,transparent)}.row[aria-pressed=true]{background:var(--chip)}
+.row b{text-align:right}.row small{font-size:14px;color:var(--mute);text-align:right}.bar{position:relative;height:10px;border-radius:5px;background:var(--dim)}.bar i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--s1);transition:width .25s}.bar::after{content:"";position:absolute;inset:-6px auto -6px var(--goal);width:2px;background:var(--mute)}
+.goal{padding-block:0;font-size:12.5px;color:var(--mute)}.goal span{grid-column:2;position:relative;height:18px}.goal i{position:absolute;left:var(--goal);transform:translateX(-50%);font-style:normal;white-space:nowrap}.goal span+span{grid-column:4;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 34px;margin-top:16px}.tr b{font-size:30px;line-height:1.1}.tr svg{display:block;width:100%;height:64px;overflow:visible;touch-action:pan-y}.tr path{fill:none;stroke:var(--s1);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.tr .dot{stroke-width:9}.tr p+p,.tr svg+p{font-size:13.5px}
+.link{color:var(--s1);padding:6px 0}.qr{max-width:362px}.qr svg{display:block;width:min(260px,100%);height:auto;margin:14px auto;border-radius:8px}.go{display:block;text-align:center;background:var(--s1);color:#fff;border-radius:10px;padding:12px;text-decoration:none;font-weight:500}
+.alone{width:calc(100% - 28px);max-width:460px;margin:18px auto}.alone p{margin-top:4px}.alone .qr{margin:0 auto}
+@container side (min-width:500px){.duo:not(:has([hidden])){grid-template-columns:1.35fr 1fr}.exs{column-gap:20px}}
+@container side (min-width:640px){.duo:not(:has([hidden])){grid-template-columns:1.7fr 1fr}.exs{column-gap:40px}}
+@container page (min-width:640px){.lay{padding:20px 24px 48px}.day{font-size:12.5px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container page (min-width:1060px){.lay{grid-template-columns:370px 1fr;gap:26px 44px;padding:22px 32px 56px}.strip,.trends,.foot{grid-column:1/-1}.bodies svg{max-height:585px}.muscle{min-height:46px;align-content:start}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container page (min-width:1150px){.lay{grid-template-columns:minmax(440px,5fr) 7fr}}
+@media (hover:hover){.m:not([aria-pressed=true]):hover path{stroke:var(--mute);stroke-width:3}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
+
+const figure = (side, name, box) =>
+  `<svg viewBox="${box}" role="group" aria-label="${name}"><g class="still">${BODY[side].still.map((d) => `<path d="${d}"/>`).join('')}</g>${Object.entries(BODY[side].m)
+    .map(([m, p]) => `<g class="m" data-m="${m}" tabindex="0" role="button" aria-label="${MUSCLES[m].n}">${p.map((d) => `<path d="${d}"/>`).join('')}</g>`).join('')}</svg>`;
+const page = () => `<div class="lay"><div class="strip" role="group" aria-label="Дні"></div>
+<section class="body"><h2></h2><div class="bodies">${figure('front', 'Спереду', '44 88 640 1262')}${figure('back', 'Ззаду', '764 88 640 1262')}</div>
+<div class="scale"><span>відпочило</span><i></i><span>щойно працювало</span></div><div class="muscle" aria-live="polite"></div></section>
+<div class="side"><div class="duo"><section class="card now" aria-live="polite"></section><section class="card next"></section></div>
+<section class="week"><h3>Підходів за 7 днів</h3><div class="goal"><span><i>для росту ${GROWTH}</i></span><span>востаннє</span></div>${Object.entries(GROUPS)
+  .map(([m, n]) => `<button class="row" data-m="${m}"><span>${n}</span><span class="bar"><i></i></span><b></b><small></small></button>`).join('')}</section></div>
+<section class="trends"><h2>Що змінюється</h2><div class="grid"></div></section>
+<section class="foot"><button class="link" data-pair aria-expanded="false">Підключити телефон</button><div class="qr" hidden></div></section></div>`;
 
 export class StrengthLogPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
     this.shadowRoot.innerHTML = `<style>${CSS}</style><header><button aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg></button><span>Сила</span></header><main></main>`;
-    this.s = { tab: 'last', id: null, day: null, m: 'lats', more: false, pair: false };
+    this.s = { day: null, m: null, past: PAST }; // day: null follows the last workout
     const r = this.shadowRoot;
     this.$ = (q) => r.querySelector(q);
     this.$$ = (q) => r.querySelectorAll(q);
     this.$('header button').onclick = () => this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true }));
     r.addEventListener('click', (e) => this.onClick(e));
-    r.addEventListener('keydown', (e) => {
-      const g = e.target.closest('.m');
-      if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.pick(g.dataset.m); }
-    });
-    // a mouse shows the muscle at once, a finger taps
-    r.addEventListener('pointerover', (e) => {
-      const g = e.target.closest('.m');
-      if (e.pointerType === 'mouse' && g && this.s.m !== g.dataset.m) this.pick(g.dataset.m);
-    });
-    r.addEventListener('input', (e) => { if (e.target.type === 'range') { this.s.day = +e.target.value; this.paint(); } });
+    r.addEventListener('keydown', (e) => this.onKey(e));
+    for (const type of ['pointermove', 'pointerdown', 'pointerout']) r.addEventListener(type, (e) => this.onChart(e));
   }
 
   // Home Assistant sets `hass` on every state change, so nothing is redrawn here without a reason.
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    const dark = !!hass.themes?.darkMode;
+    // Home Assistant leaves the flag out when its themes load before its config, and then follows the system
+    const dark = hass.themes?.darkMode ?? !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;
     if (this.hasAttribute('dark') !== dark || first) {
       this.toggleAttribute('dark', dark);
-      if (this.model) this.paint();
+      this.paint();
     }
     // midnight has passed on an open page
     if (this.model && this.today() !== this.model.today) this.show(this._data);
@@ -154,48 +214,71 @@ export class StrengthLogPanel extends HTMLElement {
     if (!this._hass || !this.isConnected || this._feed) return;
     this._feed = this._hass.connection
       .subscribeMessage((data) => this.show(data), { type: 'strength_log/subscribe' })
-      .catch((e) => { this.$('main').innerHTML = `<section class="card"><h2>Дані не завантажилися</h2><p class="sub">${esc(e.message || e.code || e)}</p></section>`; });
+      .catch((e) => { this.$('main').innerHTML = `<section class="card alone"><h2>Дані не завантажилися</h2><p class="mute">${esc(e.message || e.code || e)}</p></section>`; });
   }
 
   today() { return dayOf(new Date(), this._hass.config?.time_zone); }
+  get day() { return this.s.day ?? this.model.last; }
+
   show(data) {
-    const today = this.today(), before = this.model?.today;
     this._data = data;
-    this.model = data.workouts.length ? new Model(data, today, this._hass.config?.time_zone) : null;
-    if (this.s.day == null || this.s.day === before || this.s.day > today + AHEAD) this.s.day = today;
-    if (!this.model?.list.some((w) => w.id === this.s.id)) this.s.id = null;
-    this.draw();
-  }
-
-  get w() { return this.model.list.find((w) => w.id === this.s.id) || this.model.list.at(-1); }
-  pick(m) { this.s.m = m; this.paint(); }
-
-  onClick(e) {
-    const t = e.target.closest('[data-tab],[data-w],[data-m],[data-today],[data-more],[data-pair]');
-    if (!t) return;
-    const d = t.dataset;
-    if (d.m) return this.pick(d.m);
-    if (d.today != null) { this.s.day = this.model.today; this.$('input').value = this.s.day; return this.paint(); }
-    if (d.tab) { if (d.tab === 'last' && this.s.tab === 'last') this.s.id = null; this.s.tab = d.tab; }
-    if (d.w) { this.s.id = d.w; this.s.tab = 'last'; }
-    if (d.more != null) this.s.more = true;
-    if (d.pair != null) this.s.pair = !this.s.pair;
-    this.draw();
-    if (d.w) this.scrollIntoView();
-  }
-
-  draw() {
+    this.model = data.workouts.length ? new Model(data, this.today(), this._hass.config?.time_zone) : null;
     const main = this.$('main');
     if (!this.model) {
-      main.innerHTML = `<section class="card"><h2>Підключи телефон</h2><p class="sub">Наведи камеру iPhone на код і торкнися посилання, що з’явиться.</p><div class="qr"></div></section>`;
+      main.innerHTML = '<section class="card alone"><h2>Підключи телефон</h2><p class="mute">Наведи камеру iPhone на код і торкнися посилання, що з’явиться.</p><div class="qr"></div></section>';
       return this.qr();
     }
-    const { tab, id } = this.s;
-    const last = this.w === this.model.list.at(-1);
-    main.innerHTML = `<div class="tabs" role="tablist">${[['last', id && !last ? cap(long(this.w.day)) : 'Останнє'], ['all', 'Загалом']]
-      .map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>${tab === 'last' ? this.last(this.w, last) : this.all()}`;
-    if (tab === 'all') { this.climb(); this.lines(); if (this.s.pair) this.qr(); }
+    if (!this.$('.lay')) main.innerHTML = page();
+    this.strip();
+    this.$('.next').hidden = !this.fill('.next', this.next());
+    this.fill('.grid', this.trends());
+    this.charts.forEach((_, i) => this.read(i));
     this.paint();
+  }
+  /** Puts new HTML in only when it differs: scroll and focus stay where they are. Returns the HTML. */
+  fill(q, html) {
+    const el = this.$(q);
+    if (el._html !== html) {
+      const d = this.shadowRoot.activeElement?.closest(`${q} [data-d]`)?.dataset.d;
+      el.innerHTML = el._html = html;
+      if (d) el.querySelector(`[data-d="${d}"]`)?.focus({ preventScroll: true });
+    }
+    return html;
+  }
+
+  onClick(e) {
+    const t = e.target.closest('[data-d],[data-m],[data-more],[data-pair]');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.d) this.pick(+d.d, !t.matches('.day'));
+    if (d.m) this.aim(d.m);
+    if (d.more != null) {
+      const strip = this.$('.strip'), right = strip.scrollWidth - strip.scrollLeft, first = +this.$('.day').dataset.d;
+      this.s.past += PAST;
+      this.strip();
+      this.moved = false; // the days in view stay where they are
+      strip.scrollLeft = strip.scrollWidth - right;
+      this.paint();
+      this.$(`.day[data-d="${first - 1}"]`)?.focus({ preventScroll: true });
+    }
+    if (d.pair != null) {
+      const box = this.$('.foot .qr');
+      box.hidden = !box.hidden;
+      t.setAttribute('aria-expanded', !box.hidden);
+      if (!box.hidden) this.qr();
+    }
+  }
+  onKey(e) {
+    const m = e.target.closest('.m'), day = e.target.closest('.day'), step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (m && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.aim(m.dataset.m); }
+    const to = day && step && this.$(`.day[data-d="${+day.dataset.d + step}"]:not([disabled])`);
+    if (to) { e.preventDefault(); this.pick(+to.dataset.d); to.focus(); }
+  }
+  aim(m) { this.s.m = this.s.m === m ? null : m; this.paint(); }
+  pick(day, scroll) { this.s.day = day; this.paint(); if (scroll) this.center(); }
+  center() {
+    const strip = this.$('.strip'), day = this.$('.day[aria-pressed=true]');
+    if (day) strip.scrollLeft = day.offsetLeft - (strip.clientWidth - day.offsetWidth) / 2;
   }
 
   async qr() {
@@ -209,62 +292,80 @@ export class StrengthLogPanel extends HTMLElement {
     }
   }
 
-  bodies() {
-    return `<div class="bodies">${['front', 'back'].map((side) => `<svg viewBox="${side === 'front' ? '40 80 630 1230' : '736 80 630 1230'}" role="group" aria-label="${side === 'front' ? 'Спереду' : 'Ззаду'}"><g class="still">${BODY[side].still.map((d) => `<path d="${d}"/>`).join('')}</g>${Object.entries(BODY[side].m).map(([k, p]) => `<g class="m" data-m="${k}" tabindex="0" role="button" aria-label="${MUSCLES[k].n}">${p.map((d) => `<path d="${d}"/>`).join('')}</g>`).join('')}</svg>`).join('')}</div>`;
-  }
-  // One column per set, one brick per rep. Filled: done, outlined: missing or still to do.
-  stairs(done, plan, u, w, open) {
-    const n = Math.max(done.length, plan.length), h = max([...done, ...plan]);
-    let s = '';
-    for (let i = 0; i < n; i++) {
-      for (let r = 0; r < Math.max(done[i] || 0, plan[i] || 0); r++) {
-        const on = r < (done[i] || 0);
-        s += `<rect x="${i * (w + 4) + 0.75}" y="${(h - 1 - r) * (u + 2) + 0.75}" width="${w - 1.5}" height="${u - 1.5}" rx="2.5" fill="${on ? 'var(--s1)' : 'none'}" stroke="${on || open ? 'var(--s1)' : 'var(--miss)'}" stroke-width="1.5"/>`;
-      }
-    }
-    return `<svg width="${n * (w + 4)}" height="${h * (u + 2)}" aria-hidden="true">${s}</svg>`;
-  }
-  names() {
-    const used = Object.entries(MUSCLES).filter(([k]) => (this.s.tab === 'last' ? this.model.work(k, this.w).length : this.model.lastDay(k, this.model.today) != null));
-    return `<div class="names">${used.map(([k, m]) => `<button data-m="${k}">${m.s || m.n}</button>`).join('')}</div>`;
+  strip() {
+    const { model, s } = this, { list, plans, today, last } = model, before = this.$('.strip')._html;
+    const begin = list[0].day - 3, end = Math.max(today, last, ...plans.map((p) => p.day ?? 0));
+    if (s.day != null && (s.day < begin || s.day > end)) s.day = null;
+    const start = Math.max(begin, Math.min(today, last) - s.past);
+    const days = Array.from({ length: Math.max(FEWEST, end - start + 1) }, (_, i) => {
+      const d = start + i, done = list.filter((w) => w.day === d).flatMap(real);
+      return { d, done: done.length > 0, exercises: done.length ? done : plans.filter((p) => p.day === d).flatMap((p) => p.exercises) };
+    });
+    // Unknown counts are three low bars. The tallest bar takes the whole height, but no fewer than 23 reps do.
+    const bars = (e) => (e.sets?.length ? e.sets : [7, 7, 7]);
+    const unit = 62 / Math.max(23, max(days.flatMap((x) => x.exercises.flatMap(bars))));
+    this.fill('.strip', (start > begin ? '<button class="more" data-more>Раніше</button>' : '') + days.map(({ d, done, exercises: x }) => {
+      const month = d === start || fmt(d, { day: 'numeric' }) === '1' ? ` ${fmt(d, { month: 'short' }).replace('.', '')}` : '';
+      const all = x.flatMap((e, i) => bars(e).map((n, k) => `<i${i && !k ? ' class="gap"' : ''} style="height:${Math.max(2, n * unit) || 0}px"></i>`));
+      return `<button class="day" data-d="${d}"${d === today ? ' aria-current="date"' : ''}${d > end ? ' disabled' : ''} aria-label="${full(d)}${x.length ? `, ${low(title(x))}${done ? '' : ', за планом'}` : ''}"><span class="bars${all.length > 7 ? ' many' : ''}${done ? '' : ' plan'}">${all.join('')}</span>${fmt(d, { weekday: 'short' })}<b>${fmt(d, { day: 'numeric' })}${month}</b><span>${x.length ? title(x.slice(0, 1)) : ''}</span></button>`;
+    }).join(''));
+    if (this.$('.strip')._html !== before) this.moved = true;
   }
 
-  last(w, newest) {
-    const { model } = this, before = model.list.filter((x) => Date.parse(x.start) < Date.parse(w.start)), e = w.exercises[0];
-    const best = model.best(w), total = model.reps(w), short = model.short(w);
-    const wasBest = max(before.map((x) => model.best(x))), wasTotal = max(before.map((x) => model.reps(x)));
-    const record = before.length && best > wasBest, drop = before.at(-1)?.pulseDrop;
-    const facts = [
-      e.test ? `Перевірка максимуму: ${best}` : short ? `До плану забракло ${short}` : 'План виконано повністю',
-      record ? `${reps(total)} за тренування${total > wasTotal ? ' <span>найбільше досі</span>' : ''}` : before.length && total > wasTotal && 'Найбільше повторів за тренування',
-      ...w.exercises.slice(1).map((x) => `${label(x.name)} <span>${esc(x.sets.join(', '))}</span>`),
+  // One column per set, one brick per rep. Filled: done, outlined: still to do or missing from the plan.
+  bricks(e, plan, top) {
+    const done = plan ? [] : e.sets, goal = plan ? e.sets || [] : e.test ? [] : e.plan;
+    const unit = top > 24 ? 216 / top : top > 12 ? 9 : 12, gap = unit > 5 ? 3 : 1;
+    const put = (n, c) => (top > 60 && n > 0 ? `<i class="${c}" style="height:${n * unit}px"></i>` : `<i class="${c}"></i>`.repeat(n));
+    const cols = Array.from({ length: Math.max(done.length, goal.length) }, (_, i) => {
+      const n = +done[i] || 0;
+      return `<div>${put(Math.max(0, (+goal[i] || 0) - n), plan ? 'o' : 'miss')}${put(n, '')}</div>`;
+    });
+    return cols.length ? `<div class="cols" style="--h:${unit - gap}px;--gap:${gap}px" aria-hidden="true">${cols.join('')}</div>` : '';
+  }
+  exercises(list, plan) {
+    const top = max(list.flatMap((e) => [...(e.sets || []), ...(plan || e.test ? [] : e.plan)]).map(Number)), named = list.some(variant);
+    return `<div class="exs">${list.map((e) => `<div>${this.bricks(e, plan, top)}<p>${label(e)}</p><p class="mute">${counts(e)}</p>${named ? `<p class="mute">${variant(e) || '&nbsp;'}</p>` : ''}</div>`).join('')}</div>`;
+  }
+  card(day) {
+    const { model } = this, done = model.list.filter((w) => w.day === day), several = done.length > 1;
+    const clock = (w) => format('uk', { hour: '2-digit', minute: '2-digit', timeZone: model.zone }, w.at);
+    const block = (list, sub, facts, plan) =>
+      `<h2>${title(list)}</h2><p class="mute">${full(day)}${sub}</p>${this.exercises(list, plan)}${facts.length ? `<div class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</div>` : ''}`;
+    if (done.length) return done.map((w) => block(real(w), several ? ` о ${clock(w)}` : '', this.facts(w))).join('');
+    return model.plans.filter((p) => p.day === day).map((p) => block(p.exercises, ', за планом', this.hints(p), true)).join('')
+      || `<h2>Відпочинок</h2><p class="mute">${full(day)}</p>`;
+  }
+  facts(w) {
+    const { model } = this, hurt = [].concat(w.painAt || []);
+    return [
+      ...real(w).map((e) => {
+        const news = [e.test && 'перевірка максимуму', model.record(w, e) && `рекорд, ${max(e.sets)} за підхід`, model.short(e) && `до плану забракло ${model.short(e)}`].filter(Boolean);
+        return news.length && `${label(e)}: ${news.join(', ')}`;
+      }),
       w.maxPulse && `Найвищий пульс ${esc(w.maxPulse)}`,
-      w.pulseDrop != null && w.pulseDrop > 0 && `За хвилину відпочинку пульс упав на ${esc(w.pulseDrop)}${drop > 0 ? ` <span>минулого разу на ${esc(drop)}</span>` : ''}`,
-      w.pain && 'Боліло',
+      w.pulseDrop > 0 && `За хвилину відпочинку пульс упав на ${esc(w.pulseDrop)}`,
+      (w.pain || hurt.length > 0) && `Боліло${hurt.length ? `: ${hurt.map((p) => own(PLACES, p) ?? esc(p)).join(', ')}` : ''}`,
     ].filter(Boolean);
-    return `<section class="card"><div class="split"><div><p class="big">${record ? `${best} за підхід, рекорд` : reps(total)}</p><p class="sub">${full(w.day)}</p></div>${this.stairs(e.sets, e.test ? [] : e.plan, 8, 18)}</div><ul>${facts.map((f) => `<li>${f}</li>`).join('')}</ul></section>
-<section class="card"><h2>Що працювало</h2>${this.bodies()}<div class="muscle" aria-live="polite"></div>${this.names()}</section>${newest ? this.coming() : ''}`;
   }
-  coming() {
-    const n = this.model.next, { today } = this.model;
-    if (!n) return '';
-    if (today > parseDay(n.validUntil)) return '<section class="card"><h2>Що далі</h2><p class="big">Перевірка максимуму</p><p class="sub">Після такої перерви додаток підбере план заново</p></section>';
-    const day = parseDay(n.date), rest = `${Math.floor(n.rest / 60)}:${String(n.rest % 60).padStart(2, '0')}`;
-    return `<section class="card"><h2>Що далі</h2><div class="split"><div><p class="big" style="font-size:22px">${day < today ? 'Можна сьогодні' : day === today ? 'Сьогодні' : full(day)}</p><p class="sub">${n.sets.length ? esc(n.sets.join(', ')) : 'Перший підхід на максимум'}</p></div>${this.stairs([], n.sets, 8, 18, true)}</div><ul>${n.text ? `<li>${esc(n.text)}</li>` : ''}<li>Відпочинок між підходами ${rest}</li></ul></section>`;
+  /** Rest and the reasons of a plan. */
+  hints({ exercises }) {
+    const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const rests = exercises.filter((e) => e.rest), one = new Set(rests.map((e) => e.rest)).size === 1;
+    return [
+      ...exercises.filter((e) => e.text).map((e) => (exercises.length > 1 ? `${label(e)}: ${low(esc(e.text))}` : esc(e.text))),
+      rests.length && `Відпочинок між підходами${one ? ` ${clock(rests[0].rest)}` : `: ${rests.map((e) => `${low(label(e))} ${clock(e.rest)}`).join(', ')}`}`,
+    ].filter(Boolean);
   }
-
-  all() {
-    const { model } = this, { list, today } = model;
-    const top = (f) => list.reduce((a, b) => (f(b) > f(a) ? b : a));
-    const b = top((w) => model.best(w)), t = top((w) => model.reps(w)), p = top((w) => w.pulseDrop || 0);
-    const rows = list.slice().reverse(), shown = this.s.more ? rows : rows.slice(0, 8);
-    return `<section class="card"><h2>Стан м’язів</h2>${this.bodies()}<div class="scale"><span>остигло</span><i></i><span>щойно працювало</span></div><div class="muscle" aria-live="polite"></div>
-<div class="time"><div><output></output><button data-today>До сьогодні</button></div><input type="range" min="${list[0].day}" max="${today + AHEAD}" value="${this.s.day}" aria-label="День"></div>${this.names()}</section>
-<section class="card"><h2>Рекорди</h2><div class="rec"><div><b>${model.best(b)}</b>за підхід<br><span>${long(b.day)}</span></div><div><b>${model.reps(t)}</b>за тренування<br><span>${long(t.day)}</span></div>${p.pulseDrop > 0 ? `<div><b>−${esc(p.pulseDrop)}</b>пульс за хвилину<br><span>${long(p.day)}</span></div>` : ''}</div></section>
-${model.program ? `<section class="card"><h2>Шлях до ${max(model.program.rows.flat())} за підхід</h2><svg id="climb" viewBox="0 0 356 112"></svg><div class="cap"><span id="climbcap"></span></div></section>` : ''}
-${list.length > 1 || model.body.length ? '<section class="card"><h2>Куди йде тіло</h2><div id="lines"></div></section>' : ''}
-<section class="card"><h2>Тренування</h2>${shown.map((w) => `<button class="row" data-w="${esc(w.id)}"><small>${w.day === today ? 'Сьогодні' : `${cap(fmt(w.day, { weekday: 'short' }))}<br>${fmt(w.day, { day: 'numeric', month: 'short' })}`}</small>${this.stairs(w.exercises[0].sets, w.exercises[0].test ? [] : w.exercises[0].plan, 8, 22)}<span class="r"><b>${model.reps(w)}</b>${model.short(w) ? `бракує ${model.short(w)}` : ''}</span></button>`).join('')}${shown.length < rows.length ? '<button class="link" data-more>Показати всі</button>' : ''}</section>
-<section class="card"><button class="link" data-pair style="padding:0">${this.s.pair ? 'Сховати код' : 'Підключити телефон'}</button>${this.s.pair ? '<div class="qr"></div>' : ''}</section>`;
+  next() {
+    const { plans, stale, today } = this.model;
+    if (stale) return '<h3>Далі</h3><div class="plan"><b>Перевірка максимуму</b><span class="mute">Після такої перерви додаток підбере план заново</span></div>';
+    const when = (p) => (p.day == null ? 'Потім' : p.late ? 'Можна сьогодні' : p.day === today ? 'Сьогодні' : p.day === today + 1 ? `Завтра, ${long(p.day)}` : full(p.day));
+    return plans.length ? `<h3>Далі</h3>${plans.slice(0, 2).map((p, i) => {
+      const tag = p.day == null ? 'div' : 'button';
+      return `<${tag} class="plan"${p.day == null ? '' : ` data-d="${p.day}"`}><b>${title(p.exercises)}</b><span class="mute">${when(p)}</span>${p.exercises
+        .map((e) => `<span>${label(e)}${e.sets ? `: ${counts(e)}` : ''}</span>`).join('')}${i ? '' : this.hints(p).map((h) => `<small class="mute">${h}</small>`).join('')}</${tag}>`;
+    }).join('')}` : '';
   }
 
   color(h) {
@@ -273,90 +374,86 @@ ${list.length > 1 || model.body.length ? '<section class="card"><h2>Куди й�
     const i = Math.max(1, stops.findIndex((s) => s[0] >= h)), [a, x] = stops[i - 1], [b, y] = stops[i], t = (h - a) / (b - a);
     return `rgb(${x.map((v, k) => Math.round(v + (y[k] - v) * t))})`;
   }
+  ago(day) {
+    const n = this.day - day;
+    return !n ? (day === this.model.today ? 'сьогодні' : 'цього дня') : n === 1 ? 'день тому' : `${n} ${plural(n, 'день', 'дні', 'днів')} тому`;
+  }
+  /** Everything that depends on the chosen day, the chosen muscle and the theme. */
   paint() {
     if (!this.model) return;
-    const { model, s } = this, onLast = s.tab === 'last';
+    const { model, day, s } = this;
+    for (const b of this.$$('.day')) {
+      const on = +b.dataset.d === day;
+      b.setAttribute('aria-pressed', on);
+      b.tabIndex = on ? 0 : -1;
+    }
+    if (this.moved) { this.moved = false; this.center(); }
+    this.$('.body h2').textContent = `М’язи ${day === model.today ? 'сьогодні' : long(day)}`;
     for (const g of this.$$('.m')) {
-      const k = g.dataset.m, h = onLast ? max(model.work(k, this.w).map((x) => x.share)) : model.heat(k, s.day);
-      g.style.fill = this.color(h);
-      g.style.filter = h > 0.85 && this.hasAttribute('dark') ? 'drop-shadow(0 0 14px rgba(255,140,70,.55))' : '';
-      g.classList.toggle('on', k === s.m);
+      g.style.fill = this.color(model.heat(g.dataset.m, day));
+      g.setAttribute('aria-pressed', g.dataset.m === s.m);
     }
-    for (const b of this.$$('.names button')) b.classList.toggle('on', b.dataset.m === s.m);
-    const o = this.$('.time output');
-    if (o) {
-      const d = s.day - model.today;
-      o.textContent = d === 0 ? 'Сьогодні' : d < 0 ? full(s.day) : `Ще ${days(d)} без тренувань`;
-      this.$('[data-today]').style.visibility = d ? '' : 'hidden';
-      this.$('.scale i').style.background = `linear-gradient(90deg,${[0, 0.3, 0.7, 1].map((h) => this.color(h))})`;
+    this.$('.scale i').style.background = `linear-gradient(90deg,${[0, 0.3, 0.7, 1].map((h) => this.color(h))})`;
+    this.fill('.muscle', this.muscle(s.m));
+    this.fill('.now', this.card(day));
+    const rows = [...this.$$('.row')].map((el) => [el, model.sets(el.dataset.m, day)]), top = Math.max(GROWTH + 4, max(rows.map((r) => r[1])) + 1);
+    this.$('.week').style.setProperty('--goal', `${(GROWTH / top) * 100}%`);
+    for (const [el, n] of rows) {
+      const last = model.lastDay(el.dataset.m, day);
+      el.setAttribute('aria-pressed', el.dataset.m === s.m);
+      el.querySelector('i').style.width = `${(n / top) * 100}%`;
+      el.querySelector('b').textContent = n;
+      el.querySelector('small').textContent = last == null ? 'ще ні' : this.ago(last);
     }
-    this.info();
   }
-  info() {
-    const { model, s } = this, k = s.m, m = MUSCLES[k], el = this.$('.muscle');
-    if (!el) return;
-    let h = `<h3>${m.n}</h3>`;
-    if (s.tab === 'last') {
-      const x = model.work(k, this.w);
-      h += x.map((y) => `<p>${label(y.name)}: ${reps(y.reps)}</p><p class="mutes">${role(y.share)}</p>`).join('') || '<p class="mutes">Цього разу без навантаження</p>';
-    } else {
-      const l = model.lastDay(k, s.day);
-      if (l == null) h += '<p class="mutes">Ще без навантаження</p>';
-      else {
-        const ago = s.day - l, done = new Set(model.list.flatMap((w) => model.work(k, w).map((x) => x.name)));
-        h += `<p>${ago === 0 ? 'Навантаження цього дня' : model.heat(k, s.day) > 0 ? `Відпочинок ${days(ago)}` : `Остигло: ${days(ago)} без навантаження`}</p><p class="mutes">${[...done].map((e) => `${label(e)}: ${role(m[e]).toLowerCase()}`).join('<br>')}</p>`;
-        const n = Math.min(5, Math.floor((s.day - model.list[0].day) / 7) + 1);
-        const weeks = Array.from({ length: n }, (_, i) => n - 1 - i).map((i) => [i, model.total(k, s.day - 7 * i - 7, s.day - 7 * i)]);
-        const top = Math.max(1, max(weeks.map((x) => x[1])));
-        h += n === 1 ? `<p>${reps(weeks[0][1])} за 7 днів</p>`
-          : `<div class="weeks">${weeks.map(([i, v]) => `<div><b>${v}</b><i style="height:${(v / top) * 44}px"></i>${i ? `−${i} тиж` : '7 днів'}</div>`).join('')}</div>`;
-      }
-    }
-    el.innerHTML = h;
+  muscle(m) {
+    if (!m) return '<p class="mute">Вибери м’яз на малюнку або в таблиці</p>';
+    // Each exercise has its own day: the one in the table is only about those that load the muscle enough
+    return `<h3>${MUSCLES[m].n}</h3>${Object.entries(MUSCLES[m].by).map(([name, v]) => {
+      const last = this.model.lastDay(m, this.day, name);
+      return `<p>${label({ name })}: ${role(v)}<span class="mute">, ${last == null ? 'ще не робив' : this.ago(last)}</span></p>`;
+    }).join('')}`;
   }
 
-  climb() {
-    const c = this.$('#climb'), p = this.model.program;
-    if (!c) return;
-    const n = p.rows.length, b = 356 / n, top = max(p.rows.map(sum)), here = p.rows[p.next] ? p.next : null;
-    c.innerHTML = p.rows.map((r, i) => {
-      const h = (sum(r) / top) * 90;
-      return `<path d="M${i * b + 1} 112v${-(h - 2)}q0-2 2-2h${b - 6}q2 0 2 2v${h - 2}z" fill="${here != null && i <= here ? 'var(--s1)' : 'var(--dim)'}"/>`;
-    }).join('') + (here == null ? '' : `<text x="${Math.min(318, Math.max(38, (here + 0.5) * b))}" y="${112 - (sum(p.rows[here]) / top) * 90 - 8}" text-anchor="middle" fill="var(--ink)" font-size="13">наступне</text>`);
-    const say = (i) => { this.$('#climbcap').textContent = i == null ? (here == null ? `${n} тренувань у програмі` : `${here + 1}-те з ${n}`) : `${i + 1}-те: ${p.rows[i].join(', ')}`; };
-    say();
-    c.onpointermove = c.onpointerdown = (e) => { const r = c.getBoundingClientRect(); say(Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)))); };
-    c.onpointerleave = () => say();
+  trends() {
+    const { list, body, program } = this.model;
+    const done = list.flatMap((w) => real(w).filter((e) => max(e.sets) > 0).map((e) => ({ w, e })));
+    this.charts = [...new Set([...Object.keys(EXERCISES), ...done.map((x) => x.e.name)])].map((name) => {
+      const last = done.findLast((x) => x.e.name === name)?.e;
+      if (!last) return { n: label({ name }), none: 'Ще не робив' };
+      // Another variant is another exercise: its reps say nothing about this one
+      const all = done.filter((x) => same(last)(x.e)), row = name === 'pullUp' && program?.rows[program.next];
+      const points = all.map(({ w, e }) => ({ x: w.at, y: sum(e.sets), note: `${long(w.day)}: ${esc(e.sets.join(', '))}` }));
+      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${max(all.flatMap((x) => x.e.sets))}`, row && `крок ${program.next + 1} з ${program.rows.length}`];
+      return { n: label({ name }), unit: 'за тренування', points, note: cap(note.filter(Boolean).join(', ')) };
+    }).concat(Object.entries(MEASURES).map(([key, [n, unit]]) => {
+      const points = Object.entries(body[key] || {}).map(([d, y]) => ({ x: parseDay(d), y, note: long(parseDay(d)) })).sort((a, b) => a.x - b.x);
+      return points.length ? { n, unit, points, note: points.length > 1 ? `Спочатку ${num(points[0].y)}` : points[0].note } : { n, none: 'Запиши в додатку' };
+    }));
+    return this.charts.map((c, i) => {
+      if (!c.points) return `<div class="tr"><p>${c.n}</p><p class="mute">${c.none}</p></div>`;
+      const v = c.points.map((p) => p.y), lo = Math.min(...v), hi = max(v), from = c.points[0].x, to = c.points.at(-1).x;
+      for (const p of c.points) {
+        p.X = +(4 + ((p.x - from) / Math.max(1, to - from)) * 232).toFixed(1);
+        p.Y = +(hi === lo ? 32 : 59 - ((p.y - lo) / (hi - lo)) * 54).toFixed(1);
+      }
+      return `<div class="tr"><p>${c.n}</p><p><b></b> <span class="mute">${c.unit}</span></p>${v.length > 1 ? `<svg data-i="${i}" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="${c.n}: спочатку ${num(v[0])}, тепер ${num(v.at(-1))}"><path d="M${c.points.map((p) => `${p.X} ${p.Y}`).join('L')}"/><path class="dot"/></svg>` : ''}<p class="mute"></p></div>`;
+    }).join('');
   }
-  lines() {
-    const box = this.$('#lines'), { model } = this;
-    if (!box) return;
-    let best = 0;
-    const steps = model.list.flatMap((w) => (model.best(w) > best ? [[w.day, (best = model.best(w))]] : []));
-    const sets = model.list.length > 1 ? [['Найкращий підхід', steps, true]] : [];
-    for (const [t, data, step] of [...sets, ...model.body.map((b) => [MEASURES[b.name], b.points])]) {
-      const d = document.createElement('div');
-      d.className = 'chart';
-      const from = step ? model.list[0].day : data[0][0], to = step ? model.today : data.at(-1)[0];
-      const vals = data.map((p) => p[1]), lo = Math.min(...vals), hi = Math.max(...vals);
-      const X = (v) => ((v - from) / Math.max(1, to - from)) * 296 + 5, Y = (v) => (hi === lo ? 25 : 42 - ((v - lo) / (hi - lo)) * 34);
-      const path = data.map(([x, v], i) => (i ? (step ? `H${X(x)}V${Y(v)}` : `L${X(x)} ${Y(v)}`) : `M${X(x)} ${Y(v)}`)).join('') + (step ? `H${X(to)}` : '');
-      d.innerHTML = `<div class="split"><span>${t}</span><span class="mutes"></span></div><svg viewBox="0 0 356 50"><line x1="5" x2="301" y1="48" y2="48" stroke="var(--line)"/><path d="${path}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle r="4.5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><text x="312" fill="var(--ink)" font-size="15" font-weight="500"></text></svg>`;
-      const svg = d.querySelector('svg'), dot = d.querySelector('circle'), text = d.querySelector('text');
-      const show = (i, rest) => {
-        const [x, v] = data[i];
-        dot.setAttribute('cx', X(rest && step ? to : x)); dot.setAttribute('cy', Y(v));
-        text.setAttribute('y', Math.max(14, Y(v) + 5)); text.textContent = num(v);
-        d.querySelector('.mutes').textContent = !rest ? long(x) : data.length > 1 ? `було ${num(data[0][1])}` : '';
-      };
-      show(data.length - 1, true);
-      svg.onpointermove = svg.onpointerdown = (e) => {
-        const r = svg.getBoundingClientRect(), x = (((e.clientX - r.left) / r.width) * 356 - 5) / 296 * Math.max(1, to - from) + from;
-        show(data.reduce((a, p, i) => (Math.abs(p[0] - x) < Math.abs(data[a][0] - x) ? i : a), 0));
-      };
-      svg.onpointerleave = () => show(data.length - 1, true);
-      box.append(d);
-    }
+  /** Shows one point of a chart in words, the last one when none is pointed at. */
+  read(i, point) {
+    const c = this.charts[i], el = this.$$('.tr')[i], p = point || c.points?.at(-1);
+    if (!p) return;
+    el.querySelector('b').textContent = num(p.y);
+    el.querySelector('p:last-child').innerHTML = point ? p.note : c.note;
+    el.querySelector('.dot')?.setAttribute('d', `M${p.X} ${p.Y}h.01`);
+  }
+  onChart(e) {
+    const svg = e.target.closest('.tr svg');
+    if (!svg) return;
+    if (e.type === 'pointerout') return svg.contains(e.relatedTarget) || this.read(svg.dataset.i);
+    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 240;
+    this.read(svg.dataset.i, this.charts[svg.dataset.i].points.reduce((a, b) => (Math.abs(b.X - x) < Math.abs(a.X - x) ? b : a)));
   }
 }
 customElements.get('strength-log-panel') || customElements.define('strength-log-panel', StrengthLogPanel);

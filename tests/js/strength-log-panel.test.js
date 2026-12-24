@@ -1,30 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Model } from '../../custom_components/strength_log/frontend/strength-log-panel.js';
+import month from '../fixtures/two_groups.json';
+import oldMonth from '../fixtures/month.json';
 
 // Every workout here is made up.
 const TODAY = '2026-03-20';
 const ZONE = 'Europe/Kyiv'; // of Home Assistant; the browser is in New York (vitest.config.js)
 const noon = (day) => new Date(`${day}T10:00:00Z`);
 const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / 864e5;
+const exercise = (name, sets, extra = {}) => ({ name, test: false, plan: sets, sets, ...extra });
+/** Pull-ups, or any exercises when a list of them is given. */
 const workout = (day, sets, plan = sets, extra = {}) => ({
   id: `w-${day}`,
   start: `${day}T10:00:00Z`,
   end: `${day}T10:15:00Z`,
-  exercises: [{ name: 'pullUp', test: false, plan, sets }],
+  exercises: typeof sets[0] === 'object' ? sets : [exercise('pullUp', sets, { plan })],
   ...extra,
 });
-const testDay = (day, sets, plan) => {
-  const w = workout(day, sets, plan);
-  w.exercises[0].test = true;
-  return w;
-};
-const NEXT = { date: '2026-03-22', validUntil: '2026-04-03', sets: [6, 5, 4], rest: 150, text: 'One rep more' };
+const testDay = (day, sets, plan) => workout(day, [exercise('pullUp', sets, { test: true, plan })]);
+const NEXT = { date: '2026-03-22', validUntil: '2026-04-03', exercise: 'pullUp', sets: [6, 5, 4], rest: 150, text: 'One rep more' };
+const COMING = [
+  { date: '2026-03-21', exercises: [{ name: 'pushUp', variant: 'knees', sets: [], rest: 120, text: 'Stop early' }, { name: 'squat', variant: 'chair', sets: [9, 8], rest: 90 }] },
+  { date: '2026-03-23', exercises: [{ name: 'pullUp' }, { name: 'kneeRaise', variant: 'knees' }] },
+  { date: '2026-03-24', exercises: [{ name: 'pushUp' }] },
+];
 const log = (workouts, extra = {}) => ({ workouts, body: {}, ...extra });
 const model = (...workouts) => new Model(log(workouts), dayNumber(TODAY), ZONE);
+const planned = (today, extra) => new Model(log([workout(TODAY, [5])], extra), dayNumber(today), ZONE);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: noon(TODAY) });
-  Element.prototype.scrollIntoView = vi.fn(); // jsdom does not have it
 });
 afterEach(() => {
   document.body.replaceChildren();
@@ -33,18 +38,14 @@ afterEach(() => {
 
 describe('Model', () => {
   it('counts missed reps set by set: extra reps in one set do not hide a miss in another', () => {
-    const w = workout(TODAY, [6, 2], [5, 4, 3]);
-    expect(model(w).short(w)).toBe(0 + 2 + 3);
+    expect(model(workout(TODAY, [5])).short(exercise('pullUp', [6, 2], { plan: [5, 4, 3] }))).toBe(0 + 2 + 3);
   });
 
-  it('has no shortfall when the plan is done', () => {
-    const w = workout(TODAY, [5, 4, 3]);
-    expect(model(w).short(w)).toBe(0);
-  });
-
-  it('has no shortfall on a test day, whatever the plan says', () => {
-    const w = testDay(TODAY, [3], [5, 4, 3]);
-    expect(model(w).short(w)).toBe(0);
+  it('has no shortfall when the plan is done, when there is no plan and on a test', () => {
+    const m = model(workout(TODAY, [5]));
+    expect(m.short(exercise('pullUp', [5, 4, 3]))).toBe(0);
+    expect(m.short(exercise('pushUp', [9, 8], { plan: [] }))).toBe(0);
+    expect(m.short(exercise('pullUp', [3], { plan: [5, 4, 3], test: true }))).toBe(0);
   });
 
   it('cools a muscle down to zero in 7 days', () => {
@@ -58,17 +59,35 @@ describe('Model', () => {
   });
 
   it('heats a muscle by its share of the work, and only from the day of the workout', () => {
-    const m = model(workout('2026-03-10', [5, 4]));
+    const m = model(workout('2026-03-10', [exercise('pullUp', [5]), exercise('squat', [9])]));
     const day = dayNumber('2026-03-10');
     expect(m.heat('biceps', day)).toBeCloseTo(0.71);
-    expect(m.heat('quads', day)).toBe(0);
+    expect(m.heat('glutes', day)).toBeCloseTo(0.6);
+    expect(m.heat('triceps', day)).toBe(0);
     expect(m.heat('lats', day - 1)).toBe(0);
   });
 
-  it('shows only known measurements that have points, oldest first', () => {
-    const body = { waist: { '2026-03-02': 90, '2026-03-01': 91 }, weight: {}, mood: { '2026-03-01': 5 } };
-    const m = new Model(log([workout(TODAY, [5])], { body }), dayNumber(TODAY), ZONE);
-    expect(m.body).toEqual([{ name: 'waist', points: [[dayNumber('2026-03-01'), 91], [dayNumber('2026-03-02'), 90]] }]);
+  it('counts the sets of 7 days for the muscles that work hard, without empty sets', () => {
+    const m = model(
+      workout('2026-03-13', [exercise('pushUp', [9, 9, 9])]), // the eighth day back
+      workout('2026-03-14', [exercise('pushUp', [9, 8, 0])]),
+      workout(TODAY, [exercise('pullUp', [5, 4]), exercise('pushUp', [9])]),
+    );
+    expect(m.sets('chest', dayNumber(TODAY))).toBe(2 + 1); // pull-ups help the chest too little to count
+    expect(m.sets('lats', dayNumber(TODAY))).toBe(2);
+    expect(m.sets('lats', dayNumber('2026-03-19'))).toBe(0);
+    expect(m.lastDay('chest', dayNumber(TODAY))).toBe(dayNumber(TODAY));
+    expect(m.lastDay('chest', dayNumber('2026-03-19'))).toBe(dayNumber('2026-03-14'));
+    expect(m.lastDay('chest', dayNumber('2026-03-19'), 'pullUp')).toBeUndefined();
+  });
+
+  it('compares records only within one exercise and variant, also between two workouts of a day', () => {
+    const first = workout(TODAY, [exercise('pushUp', [12], { variant: 'knees' })], [], { id: 'first' });
+    const second = workout(TODAY, [exercise('pushUp', [7], { variant: 'regular' }), exercise('pullUp', [3])], [], { id: 'second' });
+    const third = workout(TODAY, [exercise('pushUp', [7], { variant: 'regular' }), exercise('pullUp', [4])], [], { id: 'third' });
+    const m = model(first, second, third);
+    const records = m.list.map((w) => w.exercises.map((e) => m.record(w, e)));
+    expect(records).toEqual([[true], [true, true], [false, true]]);
   });
 
   it('counts the day of a workout in the time zone of Home Assistant, not of the browser', () => {
@@ -76,11 +95,33 @@ describe('Model', () => {
     expect(new Date(night.start).getDate()).toBe(19); // still the evening before in New York
     expect(model(night).list[0].day).toBe(dayNumber(TODAY));
   });
+
+  it('takes `coming`, and `next` only without it', () => {
+    expect(planned(TODAY, { coming: COMING, next: NEXT }).plans.map((p) => p.day)).toEqual(['2026-03-21', '2026-03-23', '2026-03-24'].map(dayNumber));
+    expect(planned(TODAY, { next: NEXT }).plans).toMatchObject([{ day: dayNumber('2026-03-22'), exercises: [{ name: 'pullUp', sets: [6, 5, 4] }] }]);
+    expect(planned(TODAY, { coming: [], next: NEXT }).plans).toEqual([]);
+    expect(planned(TODAY, {}).plans).toEqual([]);
+  });
+
+  it('moves a workout that is late to today and makes up no days for the ones after it', () => {
+    expect(planned('2026-03-21', { coming: COMING }).plans[0]).toMatchObject({ day: dayNumber('2026-03-21'), late: false });
+    const { plans } = planned('2026-03-22', { coming: COMING });
+    expect(plans[0]).toMatchObject({ day: dayNumber('2026-03-22'), late: true });
+    expect(plans.slice(1).map((p) => p.day)).toEqual([null, null]);
+  });
+
+  it('keeps `coming` for 14 days after the last workout and `next` until validUntil', () => {
+    expect(planned('2026-04-03', { coming: COMING }).stale).toBe(false);
+    expect(planned('2026-04-04', { coming: COMING })).toMatchObject({ stale: true, plans: [] });
+    expect(planned('2026-04-03', { next: NEXT }).stale).toBe(false);
+    expect(planned('2026-04-04', { next: NEXT })).toMatchObject({ stale: true, plans: [] });
+    expect(planned('2026-04-04', {}).stale).toBe(false);
+  });
 });
 
 describe('strength-log-panel', () => {
   /** Puts the page in the document the way Home Assistant does and sends it the log. */
-  function open(data, callWS = vi.fn(async () => ({}))) {
+  function open(data, callWS = vi.fn(async () => ({ qr: '<svg id="code"></svg>', link: 'x:' }))) {
     const page = document.createElement('strength-log-panel');
     const stop = vi.fn();
     let send;
@@ -92,15 +133,21 @@ describe('strength-log-panel', () => {
     page.hass = { config: { time_zone: ZONE }, themes: { darkMode: false }, connection: { subscribeMessage }, callWS };
     send(data);
     const $ = (q) => page.shadowRoot.querySelector(q);
-    const $$ = (q) => page.shadowRoot.querySelectorAll(q);
-    const card = (title) => [...$$('.card')].find((c) => c.querySelector('h2')?.textContent === title);
+    const $$ = (q) => [...page.shadowRoot.querySelectorAll(q)];
     /** Home Assistant sets `hass` again on every state change. */
     const stateChange = () => { page.hass = { ...page._hass }; };
-    const slide = (day) => {
-      $('input[type=range]').value = dayNumber(day);
-      $('input[type=range]').dispatchEvent(new Event('input', { bubbles: true }));
+    const day = (d) => $(`.day[data-d="${dayNumber(d)}"]`);
+    const chosen = () => $$('.day[aria-pressed=true]').map((b) => +b.dataset.d);
+    const row = (m) => $(`.row[data-m=${m}]`);
+    const chart = (name) => $$('.tr').find((c) => c.querySelector('p').textContent === name);
+    const bricks = (c = '') => $$(`.now .cols i[class="${c}"]`).length;
+    /** The texts of an element with a space between them, the way they are read. */
+    const words = (el) => {
+      const texts = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) texts.push(walk.currentNode.data);
+      return texts.join(' ').replace(/\s+/g, ' ').trim();
     };
-    return { page, $, $$, card, send, stateChange, slide, stop, subscribeMessage, callWS, text: () => $('main').textContent };
+    return { page, $, $$, send, stateChange, day, chosen, row, chart, bricks, words, stop, subscribeMessage, callWS, card: () => words($('.now')), next: () => words($('.next')) };
   }
   const settle = () => new Promise((done) => setTimeout(done));
 
@@ -114,120 +161,275 @@ describe('strength-log-panel', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it('shows how many reps were missed, in words and as outlined bricks', () => {
-    const { $, text } = open(log([workout(TODAY, [6, 2], [5, 4, 3])]));
-    expect(text()).toContain('До плану забракло 5');
-    expect($('.split svg').querySelectorAll('rect[fill="none"][stroke="var(--miss)"]')).toHaveLength(5);
-    expect($('.split svg').querySelectorAll('rect[fill="var(--s1)"]')).toHaveLength(8);
+  describe('with one workout of pull-ups', () => {
+    const sparse = () => log([workout('2026-03-19', [7, 5, 2], [7, 5, 4], { maxPulse: 151, pulseDrop: 24, pain: true, painAt: ['elbow', 'back'] })], {
+      coming: COMING, program: { rows: [[4, 3], [5, 4], [5, 5]], next: 1 }, body: { weight: { '2026-03-18': 80.25 } },
+    });
+
+    it('starts on the last workout and names it after what was done', () => {
+      const { chosen, card, bricks, $ } = open(sparse());
+      expect(chosen()).toEqual([dayNumber('2026-03-19')]);
+      expect($('.body h2').textContent).toBe('М’язи 19 березня');
+      expect($('.now h2').textContent).toBe('Спина');
+      expect(card()).toContain('Четвер, 19 березня');
+      expect(card()).toContain('7, 5, 2');
+      expect([bricks(), bricks('miss'), bricks('o')]).toEqual([14, 2, 0]);
+    });
+
+    it('lists the facts of the workout', () => {
+      const { $$ } = open(sparse());
+      expect($$('.facts span').map((f) => f.textContent)).toEqual([
+        'Підтягування: рекорд, 7 за підхід, до плану забракло 2',
+        'Найвищий пульс 151',
+        'За хвилину відпочинку пульс упав на 24',
+        'Боліло: лікоть, поперек',
+      ]);
+    });
+
+    it('shows the next two workouts, with the rest and the reason of the nearest', () => {
+      const { next, $$ } = open(sparse());
+      expect($$('.next .plan')).toHaveLength(2);
+      expect(next()).toContain('Груди і ноги');
+      expect(next()).toContain('Завтра, 21 березня');
+      expect(next()).toContain('Віджимання: скільки зможеш');
+      expect(next()).toContain('Присідання: 9, 8');
+      expect(next()).toContain('Віджимання: stop early');
+      expect(next()).toContain('Відпочинок між підходами: віджимання 2:00, присідання 1:30');
+      expect(next()).toContain('Спина і прес');
+      expect(next()).toContain('Понеділок, 23 березня');
+      expect(next()).not.toContain('Підтягування:'); // the count is not known yet
+    });
+
+    it('shows a planned day with outlined bars and bricks, and a day with nothing as rest', () => {
+      const { $, day, card, bricks } = open(sparse());
+      expect(day('2026-03-21').querySelector('.bars').classList).toContain('plan');
+      expect(day('2026-03-21').getAttribute('aria-label')).toBe('Субота, 21 березня, груди і ноги, за планом');
+      expect(day('2026-03-20').getAttribute('aria-current')).toBe('date');
+      $('.next [data-d]').click();
+      expect($('.now h2').textContent).toBe('Груди і ноги');
+      expect(card()).toContain('Субота, 21 березня, за планом');
+      expect(card()).toContain('з колін');
+      expect([bricks(), bricks('o')]).toEqual([0, 17]);
+      day('2026-03-23').click();
+      expect(card()).toContain('кількість ще невідома');
+      day('2026-03-22').click();
+      expect(card()).toBe('Відпочинок Неділя, 22 березня');
+    });
+
+    it('ends the choice of days with the last planned one', () => {
+      const { day, $$ } = open(sparse());
+      expect(day('2026-03-24').disabled).toBe(false);
+      expect(day('2026-03-25').disabled).toBe(true);
+      expect(+$$('.day')[0].dataset.d).toBe(dayNumber('2026-03-16'));
+    });
+
+    it('has a number for what was done and words for the rest', () => {
+      const { chart, words } = open(sparse());
+      expect(words(chart('Підтягування'))).toBe('Підтягування 14 за тренування Найкращий підхід 7, крок 2 з 3');
+      expect(words(chart('Присідання'))).toBe('Присідання Ще не робив');
+      expect(words(chart('Вага'))).toBe('Вага 80,3 кг 18 березня');
+      expect(words(chart('Талія'))).toBe('Талія Запиши в додатку');
+    });
+
+    it('follows the theme, and the system while Home Assistant has not told the theme', () => {
+      const { page } = open(sparse());
+      const set = (themes) => { page.hass = { ...page._hass, themes }; return page.hasAttribute('dark'); };
+      expect(set({ darkMode: true })).toBe(true);
+      expect(set({ darkMode: false })).toBe(false);
+      // Themes that arrive before the config leave `darkMode` out, though Home Assistant is already dark
+      vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(prefers-color-scheme: dark)' }));
+      expect(set({})).toBe(true);
+      expect(set({ darkMode: false })).toBe(false);
+      vi.unstubAllGlobals();
+    });
+
+    it('names the exercises for a muscle that were not done yet', () => {
+      const { $$, row } = open(sparse());
+      row('chest').click();
+      expect($$('.muscle p').map((p) => p.textContent)).toEqual(['Віджимання: головний м’яз, ще не робив', 'Підтягування: працює помірно, цього дня']);
+    });
+
+    it('counts sets for the muscles that work hard and tells when they last did', () => {
+      const { row, words, day } = open(sparse());
+      expect(words(row('lats'))).toBe('Спина 3 цього дня');
+      expect(words(row('chest'))).toBe('Груди 0 ще ні');
+      day('2026-03-20').click();
+      expect(words(row('biceps'))).toBe('Біцепси 3 день тому');
+    });
   });
 
-  it('says so when the plan is done', () => {
-    const { text } = open(log([workout(TODAY, [5, 4])]));
-    expect(text()).toContain('План виконано повністю');
-    expect(text()).not.toContain('забракло');
+  describe('with a month of two groups', () => {
+    const TUESDAY = '2026-03-31';
+    beforeEach(() => vi.setSystemTime(noon(TUESDAY)));
+
+    it('shows both exercises of the last workout and compares the trend within the last variant', () => {
+      const { $, $$, chart, words, card } = open(month);
+      expect($('.now h2').textContent).toBe('Спина і прес');
+      expect($$('.now .cols')).toHaveLength(2);
+      expect(card()).toContain('коліна до грудей');
+      const push = month.workouts.flatMap((w) => w.exercises).filter((e) => e.variant === 'regular' && e.name === 'pushUp');
+      const total = (e) => e.sets.reduce((a, b) => a + b);
+      expect(push).toHaveLength(5);
+      expect(words(chart('Віджимання'))).toBe(`Віджимання ${total(push.at(-1))} за тренування Звичайні, спочатку ${total(push[0])}, найкращий підхід 11`);
+      expect(words(chart('Підтягування'))).toContain('крок 10 з 30');
+    });
+
+    it('reads the value under the pointer and goes back to the last one', () => {
+      const { chart, words } = open(month);
+      const push = chart('Віджимання'), svg = push.querySelector('svg'), before = words(push);
+      svg.getBoundingClientRect = () => ({ left: 100, width: 200 });
+      svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, composed: true, clientX: 101 }));
+      expect(words(push)).toBe('Віджимання 30 за тренування 16 березня: 8, 8, 7, 7');
+      svg.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, composed: true }));
+      expect(words(push)).toBe(before);
+    });
+
+    it('never says that a muscle got too few sets, only where 10 is', () => {
+      const { $, $$, row, words } = open(month);
+      expect(words($('.goal'))).toContain('для росту 10');
+      expect(words(row('lats'))).toBe('Спина 15 цього дня');
+      expect($$('.row').map((r) => [...r.classList])).toEqual(Array(8).fill(['row']));
+      expect($('.week').style.getPropertyValue('--goal')).toBe('62.5%'); // 10 of 15 + 1
+    });
+
+    it('shows a muscle in the figure and in the table at once, and again nothing', () => {
+      const { $, $$, row, words } = open(month);
+      expect(words($('.muscle'))).toBe('Вибери м’яз на малюнку або в таблиці');
+      row('chest').click();
+      expect($$('.m[aria-pressed=true]').map((g) => g.dataset.m)).toEqual(['chest']);
+      // Pull-ups warmed the chest that day, but too little to count in the table: the panel says so for each exercise
+      expect(words(row('chest'))).toBe('Груди 8 2 дні тому');
+      expect($$('.muscle > *').map((p) => p.textContent)).toEqual(['Груди', 'Віджимання: головний м’яз, 2 дні тому', 'Підтягування: працює помірно, цього дня']);
+      const abs = $('.m[data-m=abs]');
+      abs.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+      expect(row('abs').getAttribute('aria-pressed')).toBe('true');
+      expect(row('chest').getAttribute('aria-pressed')).toBe('false');
+      abs.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      expect($$('[data-m][aria-pressed=true]')).toHaveLength(0);
+    });
+
+    it('walks over the days with the arrow keys', () => {
+      const { page, chosen, day, $ } = open(month);
+      day('2026-03-30').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, composed: true }));
+      expect(chosen()).toEqual([dayNumber('2026-03-29')]);
+      expect(page.shadowRoot.activeElement).toBe(day('2026-03-29'));
+      expect($('.now h2').textContent).toBe('Відпочинок');
+    });
   });
 
-  it('shows the maximum on a test day and no shortfall, also in the list', () => {
-    const { $, text, card } = open(log([testDay(TODAY, [3], [5, 4])]));
-    expect(text()).toContain('Перевірка максимуму: 3');
-    expect(text()).not.toContain('забракло');
-    $('[data-tab=all]').click();
-    expect(card('Тренування').textContent).not.toContain('бракує');
+  describe('with a log of version 0.1.1', () => {
+    beforeEach(() => vi.setSystemTime(noon('2026-12-25')));
+
+    it('shows the one planned workout and the program', () => {
+      const { $, $$, next, chart, day, words } = open({ ...oldMonth, updated_at: '2026-12-24T18:00:00+00:00' });
+      expect($('.now h2').textContent).toBe('Спина');
+      expect($$('.next .plan')).toHaveLength(1);
+      expect(next()).toContain('Завтра, 26 грудня');
+      expect(next()).toContain('Підтягування: 7, 6, 5, 5, 4');
+      expect(next()).toContain('Відпочинок між підходами 3:30');
+      expect(words(chart('Підтягування'))).toContain('крок 23 з 35');
+      day('2026-11-20').click();
+      expect(words($('.facts'))).toContain('Підтягування: перевірка максимуму');
+      expect(words($('.facts'))).not.toContain('забракло');
+    });
   });
 
-  it('shows a muscle as cold on the slider 7 days after the last work', () => {
-    const { $, slide } = open(log([workout(TODAY, [5])]));
-    $('[data-tab=all]').click();
-    slide('2026-03-26');
-    expect($('.muscle').textContent).toContain('Відпочинок 6 днів');
-    slide('2026-03-27');
-    expect($('.muscle').textContent).toContain('Остигло: 7 днів без навантаження');
+  it('shows both workouts of a day with their time', () => {
+    const evening = workout(TODAY, [exercise('squat', [9, 8])], [], { id: 'evening', start: `${TODAY}T17:30:00Z` });
+    const { $$, card, day } = open(log([workout(TODAY, [5, 4]), evening]));
+    expect($$('.now h2').map((h) => h.textContent)).toEqual(['Спина', 'Ноги']);
+    expect(card()).toContain('Пʼятниця, 20 березня о 12:00');
+    expect(card()).toContain('Пʼятниця, 20 березня о 19:30');
+    expect(day(TODAY).querySelectorAll('.bars i')).toHaveLength(4);
+    expect(day(TODAY).getAttribute('aria-label')).toContain('спина і ноги');
   });
 
-  it('moves a slider that stood on today to the new today when the day changes', () => {
+  it('shows an exercise it does not know under the name it came with', () => {
+    const { $, card, chart, words, $$ } = open(log([workout(TODAY, [exercise('plank', [40], { variant: 'side' })])]));
+    expect($('.now h2').textContent).toBe('plank');
+    expect(card()).toContain('side');
+    expect(words(chart('plank'))).toBe('plank 40 за тренування Side, найкращий підхід 40');
+    expect($$('.row b').map((b) => b.textContent)).toEqual(Array(8).fill('0'));
+    expect($('.next').hidden).toBe(true);
+  });
+
+  it('says what to do instead of a plan that is out of date', () => {
+    const data = log([workout(TODAY, [5, 4])], { coming: COMING, next: NEXT });
+    vi.setSystemTime(noon('2026-04-03'));
+    const { next, send, day } = open(data);
+    expect(next()).toContain('Можна сьогодні');
+    expect(next()).toContain('Потім');
+    expect(day('2026-04-03').querySelectorAll('.bars.plan i').length).toBeGreaterThan(0);
+
+    vi.setSystemTime(noon('2026-04-04'));
+    send(data);
+    expect(next()).toContain('Перевірка максимуму');
+    expect(next()).not.toContain('Віджимання');
+    expect(day('2026-04-04').querySelectorAll('.bars i')).toHaveLength(0);
+  });
+
+  it('goes to a new last workout, but not away from a day that was chosen', () => {
+    const data = log([workout('2026-03-18', [5])]), more = log([workout('2026-03-18', [5]), workout(TODAY, [6])]);
+    const { send, chosen, day } = open(data);
+    send(more);
+    expect(chosen()).toEqual([dayNumber(TODAY)]);
+    day('2026-03-19').click();
+    send(data);
+    vi.setSystemTime(noon('2026-03-21'));
+    send(more);
+    expect(chosen()).toEqual([dayNumber('2026-03-19')]);
+  });
+
+  it('marks the new today when the day changes', () => {
     const { $, stateChange } = open(log([workout('2026-03-18', [5])]));
-    $('[data-tab=all]').click();
-    expect($('.time output').textContent).toBe('Сьогодні');
+    expect(+$('[aria-current]').dataset.d).toBe(dayNumber(TODAY));
     vi.setSystemTime(noon('2026-03-21'));
     stateChange();
-    expect($('.time output').textContent).toBe('Сьогодні');
-    expect(+$('input[type=range]').value).toBe(dayNumber('2026-03-21'));
-  });
-
-  it('leaves a slider that stood on another day there when the day changes', () => {
-    const { $, stateChange, slide } = open(log([workout('2026-03-18', [5])]));
-    $('[data-tab=all]').click();
-    slide('2026-03-19');
-    vi.setSystemTime(noon('2026-03-21'));
-    stateChange();
-    expect(+$('input[type=range]').value).toBe(dayNumber('2026-03-19'));
-    expect($('.time output').textContent).toContain('19 березня');
+    expect(+$('[aria-current]').dataset.d).toBe(dayNumber('2026-03-21'));
   });
 
   it('shows a workout after midnight in Kyiv under its Kyiv day', () => {
     vi.setSystemTime(new Date('2026-03-19T22:50:00Z'));
-    const { $, card } = open(log([workout(TODAY, [5], [5], { start: '2026-03-19T22:30:00Z' })]));
-    expect($('.sub').textContent).toContain('20 березня');
-    $('[data-tab=all]').click();
-    expect(card('Тренування').textContent).toContain('Сьогодні');
+    const { card, $ } = open(log([workout(TODAY, [5], [5], { start: '2026-03-19T22:30:00Z' })]));
+    expect(card()).toContain('Пʼятниця, 20 березня');
+    expect($('.body h2').textContent).toBe('М’язи сьогодні');
   });
 
-  it.each([2, 99, -1])('draws the whole page when program.next is %i in a program of 2 rows', (next) => {
-    const program = { rows: [[4, 3], [5, 4]], next };
-    const { $, $$ } = open(log([workout('2026-03-18', [4]), workout(TODAY, [5])], { program }));
-    $('[data-tab=all]').click();
-    expect($$('#climb path')).toHaveLength(2);
-    expect($('#climb text')).toBeNull();
-    expect($$('#lines .chart')).toHaveLength(1); // drawn after the program
-    expect($('.time output').textContent).toBe('Сьогодні'); // and this last
+  it('keeps the strip short and adds older days on request', () => {
+    const { $, $$, day } = open(log([workout('2025-08-10', [5]), workout(TODAY, [6])]));
+    expect($$('.day').length).toBeLessThan(100);
+    expect(day('2025-08-10')).toBeNull();
+    while ($('.more')) $('.more').click();
+    expect(+$$('.day')[0].dataset.d).toBe(dayNumber('2025-08-07'));
+    day('2025-08-10').click();
+    expect($('.body h2').textContent).toBe('М’язи 10 серпня');
   });
 
-  it('marks the coming row of the program', () => {
-    const { $ } = open(log([workout(TODAY, [5])], { program: { rows: [[4, 3], [5, 4]], next: 1 } }));
-    $('[data-tab=all]').click();
-    expect($('#climb text').textContent).toBe('наступне');
-    expect($('#climbcap').textContent).toBe('2-те з 2');
+  it('fits many reps and sets on the strip and in the card', () => {
+    const { $$ } = open(log([workout(TODAY, [exercise('squat', [100, 40]), exercise('pushUp', [40, 30, 30, 30, 30, 30])])]));
+    expect(Math.max(...$$('.day .bars i').map((b) => parseFloat(b.style.height)))).toBeLessThanOrEqual(62);
+    expect($$('.bars.many')).toHaveLength(1);
+    expect($$('.now .cols i').length).toBeLessThan(20); // whole columns instead of 300 bricks
   });
 
-  it('shows the next plan under the newest workout only', () => {
-    const { $, card } = open(log([workout('2026-03-18', [4, 3]), workout(TODAY, [5, 4])], { next: NEXT }));
-    expect(card('Що далі').textContent).toContain('6, 5, 4');
-    expect(card('Що далі').textContent).toContain('One rep more');
-    expect(card('Що далі').textContent).toContain('Відпочинок між підходами 2:30');
-
-    $('[data-tab=all]').click();
-    $('[data-w="w-2026-03-18"]').click();
-    expect($('.big').textContent).toBe('7 повторів');
-    expect(card('Що далі')).toBeUndefined();
-
-    $('[data-tab=last]').click(); // the open tab again: back to the newest
-    expect($('.big').textContent).toContain('5 за підхід');
-    expect(card('Що далі')).toBeDefined();
-  });
-
-  it('offers a test instead of the plan once validUntil has passed', () => {
-    const data = log([workout(TODAY, [5, 4])], { next: NEXT });
-    vi.setSystemTime(noon(NEXT.validUntil));
-    const { card, send } = open(data);
-    expect(card('Що далі').textContent).toContain('Можна сьогодні');
-    expect(card('Що далі').textContent).toContain('6, 5, 4');
-
-    vi.setSystemTime(noon('2026-04-04'));
-    send(data);
-    expect(card('Що далі').textContent).toContain('Перевірка максимуму');
-    expect(card('Що далі').textContent).not.toContain('6, 5, 4');
+  it.each([2, 99, -1, null])('draws the whole page when program.next is %s in a program of 2 rows', (next) => {
+    const { chart, words } = open(log([workout(TODAY, [5])], { program: { rows: [[4, 3], [5, 4]], next } }));
+    expect(words(chart('Підтягування'))).toBe('Підтягування 5 за тренування Найкращий підхід 5');
+    expect(chart('Талія')).toBeDefined(); // drawn last
   });
 
   it('asks for the QR code when the log is empty', async () => {
     const link = 'strengthlog://connect?url=https%3A%2F%2Fha.example.com%2Fapi%2Fwebhook%2Fabc';
     const callWS = vi.fn(async () => ({ qr: '<svg id="code"></svg>', link }));
-    const { $, text } = open(log([]), callWS);
+    const { $, send } = open(log([]), callWS);
     await settle();
     expect(callWS).toHaveBeenCalledTimes(1);
     expect(callWS).toHaveBeenCalledWith({ type: 'strength_log/pair' });
-    expect(text()).toContain('Підключи телефон');
+    expect($('main').textContent).toContain('Підключи телефон');
     expect($('.qr #code')).not.toBeNull();
     expect($('.qr a').getAttribute('href')).toBe(link);
+    send(log([workout(TODAY, [5])])); // the phone has connected
+    expect($('.now h2').textContent).toBe('Спина');
   });
 
   it('explains that the phone needs an https address', async () => {
@@ -239,32 +441,31 @@ describe('strength-log-panel', () => {
     expect($('.qr').textContent).toContain('зовнішня https-адреса');
   });
 
-  it('does not ask for the QR code when there are workouts', async () => {
-    const { callWS } = open(log([workout(TODAY, [5])]));
+  it('asks for the QR code only on request when there are workouts', async () => {
+    const { callWS, $ } = open(log([workout(TODAY, [5])]));
     await settle();
     expect(callWS).not.toHaveBeenCalled();
+    $('[data-pair]').click();
+    await settle();
+    expect(callWS).toHaveBeenCalledTimes(1);
+    expect($('.foot .qr').hidden).toBe(false);
+    expect($('.foot #code')).not.toBeNull();
+    $('[data-pair]').click();
+    expect($('.foot .qr').hidden).toBe(true);
   });
 
-  it('escapes HTML in exercise names, the reason of the plan and workout ids', () => {
+  it('escapes HTML in everything the phone sends', () => {
     const evil = `<img src=x onerror="alert('1')">`;
-    const w = workout(TODAY, [5], [5], { id: evil });
-    w.exercises.push({ name: evil, test: false, plan: [], sets: [8, 7] }); // the first exercise is shown without its name
-    const { $, card, text } = open(log([w], { next: { ...NEXT, text: evil } }));
-    expect(text()).toContain(`${evil} 8, 7`);
-    expect(card('Що далі').textContent).toContain(evil);
-    expect($('main img')).toBeNull();
-
-    $('[data-tab=all]').click();
-    expect($('main img')).toBeNull();
-    expect($('[data-w]').dataset.w).toBe(evil);
-  });
-
-  it('escapes HTML in maxPulse and in the sets of the next plan', () => {
-    const evil = '<img src=x>';
-    const w = workout(TODAY, [5], [5], { maxPulse: evil });
-    const { $, card, text } = open(log([w], { next: { ...NEXT, sets: [evil, 4] } }));
-    expect(text()).toContain(`Найвищий пульс ${evil}`);
-    expect(card('Що далі').textContent).toContain(`${evil}, 4`);
+    const bad = { name: evil, variant: evil, test: false, plan: [], sets: [8, 7] };
+    const w = workout(TODAY, [bad], [], { id: evil, maxPulse: evil, pain: true, painAt: [evil] });
+    const coming = [{ date: '2026-03-21', exercises: [{ name: evil, variant: evil, sets: [evil, 4], text: evil }] }];
+    const { $, card, next, chart } = open(log([w], { coming }));
+    expect(card()).toContain(`Найвищий пульс ${evil}`);
+    expect(card()).toContain(`Боліло: ${evil}`);
+    expect(next()).toContain(`${evil}, 4`);
+    expect(chart(evil)).toBeDefined();
+    $('.next [data-d]').click();
+    expect(card()).toContain(evil);
     expect($('main img')).toBeNull();
   });
 });

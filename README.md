@@ -11,11 +11,17 @@ reports in the [format below](#the-report).
 ## What it does
 
 - Stores every workout the phone sends. The phone can send the same workout again to correct it.
-- Adds the page «Сила», for admins only. The page is in Ukrainian.
-  - **Останнє** (the last workout): reps set by set, reps missing from the plan, the muscles that worked on a drawing
-    of the body, pulse, and what comes next.
-  - **Загалом** (all workouts): how warm each muscle still is (it cools down in 7 days, with a slider for other days),
-    records, progress through the program, best set, weight and waist, and the list of workouts.
+- Adds the page «Сила», for admins only. The page is in Ukrainian and uses the whole width of the screen: one column on
+  a phone, two on a wide screen.
+  - A strip of days: what was done and, in outline, what is planned. A click on a day shows that day in the rest of the
+    page.
+  - A drawing of the body: how warm each muscle still is (it cools down in 7 days). A click on a muscle tells which
+    exercises load it and when each was last done.
+  - The workout of the day: every rep, records, reps missing from the plan, pulse, pain. Next to it, the next two
+    workouts.
+  - **Підходів за 7 днів**: sets for eight groups of muscles in the last 7 days. The mark at 10 sets is an orientation,
+    not a goal.
+  - **Що змінюється**: reps per workout for every exercise, progress through the program, weight and waist.
 - Creates no entities, events or actions.
 
 The program and all decisions about it live in the phone app. The integration only stores and shows.
@@ -51,7 +57,7 @@ Home Assistant.
    and tap the link: the app opens and remembers the address.
 
 If the page is open on the phone itself, tap «Підключити цей телефон» under the code instead. To connect another phone
-later, use **Загалом → Підключити телефон** at the bottom of the page.
+later, use **Підключити телефон** at the bottom of the page.
 
 ## The report
 
@@ -67,14 +73,24 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
       "end": "2026-01-10T17:15:00Z",
       "exercises": [
         { "name": "pullUp", "test": false, "plan": [5, 4, 3], "sets": [5, 4, 2] },
-        { "name": "kneeRaise", "test": false, "plan": [], "sets": [10, 8] }
+        { "name": "kneeRaise", "variant": "knees", "test": false, "plan": [], "sets": [10, 8] }
       ],
       "maxPulse": 150,
       "pulseDrop": 25,
-      "pain": false
+      "pain": true,
+      "painAt": ["elbow"]
     }
   ],
   "deleted": [],
+  "coming": [
+    {
+      "date": "2026-01-11",
+      "exercises": [
+        { "name": "pushUp", "variant": "regular", "sets": [], "rest": 120, "text": "First time: stop two reps early" },
+        { "name": "squat", "variant": "regular" }
+      ]
+    }
+  ],
   "next": {
     "date": "2026-01-12",
     "validUntil": "2026-01-24",
@@ -97,15 +113,22 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 | `workouts` | yes | finished workouts, may be empty |
 | `workouts[].id` | yes | up to 64 characters; the same id replaces the stored workout |
 | `workouts[].start`, `end` | yes | date and time with a time zone |
-| `workouts[].exercises` | yes | at least one; the first is the main one: the plan and the records on the page are about it |
+| `workouts[].exercises` | yes | at least one, in the order they were done |
 | `…exercises[].name` | yes | up to 64 characters, see below |
 | `…exercises[].test` | yes | `true` for a test of the maximum: missed reps are not counted then |
 | `…exercises[].plan` | yes | planned reps for each set, may be empty |
 | `…exercises[].sets` | yes | done reps for each set, at least one set |
+| `…exercises[].variant` | no | an easier or harder form of the exercise, up to 64 characters; records and charts compare only the same variant |
 | `workouts[].maxPulse`, `pulseDrop` | no | highest pulse, and how much it fell in a minute of rest: whole numbers or `null` |
 | `workouts[].pain` | no | `true` if something hurt |
+| `workouts[].painAt` | no | where: a list of `elbow`, `shoulder`, `knee`, `back` or other names up to 64 characters |
 | `deleted` | no | ids of workouts to remove |
-| `next` | no | the plan of the next workout |
+| `coming` | no | the next workouts in order, up to 5; out of date 14 days after the last workout |
+| `coming[].date` | yes | the first day the workout may be done |
+| `coming[].exercises` | yes | at least one, with a `name` and maybe a `variant`, as above |
+| `coming[].exercises[].sets` | no | planned reps for each set; empty means "as many as possible", absent means "not known yet" |
+| `coming[].exercises[].rest`, `text` | no | rest between sets in seconds, up to 3600, and why this plan, up to 500 characters |
+| `next` | no | the next workout in the form older apps send; the page uses it only without `coming` |
 | `next.date`, `validUntil` | yes | the day of the workout; after `validUntil` the page offers a test of the maximum instead |
 | `next.exercise` | yes | up to 64 characters |
 | `next.sets` | yes | planned reps for each set; empty means "as many as possible in the first set" |
@@ -116,13 +139,20 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 | `program.next` | no | index of the coming row, from 0, or `null` |
 | `body` | no | measurements by day, from 0 to 1000; the page shows `weight` (kg) and `waist` (cm) |
 
-"Required" for a field inside `next` or `program` means: when that object is sent.
+"Required" for a field inside `coming`, `next` or `program` means: when that object is sent.
 
 - Reps are whole numbers from 0 to 1000. Days are `YYYY-MM-DD`.
-- The page has Ukrainian names for `pullUp`, `kneeRaise`, `pushUp` and `squat`; other names are shown as they are.
-  Only `pullUp` and `kneeRaise` colour the muscles so far.
-- Unknown fields inside a workout, an exercise, `next` and `program` are stored as they are. Unknown fields at the top
-  level are dropped.
+- The page has Ukrainian names for these exercises and variants. Others are shown as they came and colour no muscles.
+
+  | Exercise | Variants |
+  |---|---|
+  | `pullUp` | |
+  | `kneeRaise` | `knees`, `chest`, `straight` |
+  | `pushUp` | `knees`, `regular`, `feetUp` |
+  | `squat` | `chair`, `regular`, `split` |
+
+- Unknown fields inside a workout, an exercise, `coming`, `next` and `program` are stored as they are. Unknown fields
+  at the top level are dropped.
 
 ### How reports are merged
 
@@ -130,6 +160,8 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
   nothing.
 - For each measurement in `body`, everything from the earliest sent day on is replaced by what was sent. Older days
   stay.
+- Every report replaces `coming`; a report without it removes the stored one, so that an older app leaves no old plan
+  behind.
 - Without `next` or `program` in the report, the stored ones stay.
 
 ### The reply
@@ -172,7 +204,8 @@ A local Home Assistant with the integration already added:
 
 ```bash
 scripts/dev_ha.sh up                              # http://127.0.0.1:8127; deletes ha_config/ and makes it anew
-scripts/dev_ha.sh send tests/fixtures/month.json  # a month of made-up workouts
+python3 tests/fixtures/make_two_groups.py --today "$(date +%F)" > /tmp/report.json
+scripts/dev_ha.sh send /tmp/report.json           # a month of made-up workouts that ended yesterday
 scripts/dev_ha.sh restart
 scripts/dev_ha.sh down
 ```
@@ -194,7 +227,13 @@ Releases: [docs/VERSION_MANAGEMENT.md](docs/VERSION_MANAGEMENT.md).
     ([PMID 21068680](https://pubmed.ncbi.nlm.nih.gov/21068680/)). Forearms were not measured there; their share is
     an estimate;
   - hanging knee raise: Escamilla RF et al., *Physical Therapy*, 2006
-    ([PMID 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/)).
+    ([PMID 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/));
+  - push-up: Youdas JW et al., *Journal of Strength and Conditioning Research*, 2010
+    ([PMID 20664364](https://pubmed.ncbi.nlm.nih.gov/20664364/)) for the chest and the triceps. The shares of the
+    shoulders and the abdominal muscles are estimates;
+  - squat: estimates, no measurement of a squat without a weight was found. The order of the thighs and the glutes is
+    that of single-leg exercises in Muyor JM et al., *PLoS One*, 2020
+    ([PMID 32236133](https://pubmed.ncbi.nlm.nih.gov/32236133/)).
 - Icon: "arm-flex" from [Material Design Icons](https://pictogrammers.com/library/mdi/icon/arm-flex/) (`@mdi/svg`),
   [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), recoloured and cropped.
 
