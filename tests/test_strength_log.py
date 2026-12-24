@@ -237,3 +237,19 @@ async def test_workouts_are_ordered_by_time_not_by_text(hass, entry, hass_client
     month["workouts"] = [late, early]
     await send(await hass_client_no_auth(), month)
     assert [w["id"] for w in hass.data[DOMAIN].view()["workouts"]] == ["early", "late"]
+
+
+async def test_every_accepted_time_can_be_read_back(hass, entry, hass_client_no_auth, month) -> None:
+    client = await hass_client_no_auth()
+    for start in ("2026-01-10 21:00Z", "2026-01-10T21:00:00.5+0200", "2026-01-10T21:00:00+02"):
+        month["workouts"][0]["start"] = start
+        assert (await send(client, month)).status in (200, 400)
+        assert hass.data[DOMAIN].view() is not None
+
+
+async def test_keys_from_the_sender_do_not_reach_the_log(hass, entry, hass_client_no_auth, month, caplog) -> None:
+    month["body"] = {"weight\nfake line": {"2026-01-10": "heavy"}}
+    response = await send(await hass_client_no_auth(), month)
+    assert response.status == 400
+    assert (await response.json())["at"].startswith("body/<key>")
+    assert not [r for r in caplog.records if "fake line" in r.getMessage()]
