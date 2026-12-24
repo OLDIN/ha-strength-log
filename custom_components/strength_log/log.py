@@ -25,7 +25,8 @@ STORAGE_VERSION = 1
 def _moment(value: Any) -> str:
     if not isinstance(value, str) or (parsed := dt_util.parse_datetime(value)) is None or parsed.tzinfo is None:
         raise vol.Invalid("expected a date and time with a time zone")
-    return value
+    # In one form, so that whatever got in can also be read back
+    return parsed.isoformat()
 
 
 def _day(value: Any) -> str:

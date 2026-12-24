@@ -19,6 +19,12 @@ from .log import REPORT, NotStored
 _LOGGER = logging.getLogger(__name__)
 
 
+def _shown(part: object) -> str:
+    """A part of the path for the log. Keys may come from the sender, so only plain names are let through."""
+    text = str(part)
+    return text if isinstance(part, int) or (text.isidentifier() and len(text) <= 32) else "<key>"
+
+
 async def async_handle_report(hass: HomeAssistant, webhook_id: str, request: Request) -> Response:
     # Home Assistant writes the whole address to its log when the method is not allowed or when this raises,
     # and the address is the secret. So every method is let in, and nothing is raised.
@@ -30,7 +36,7 @@ async def async_handle_report(hass: HomeAssistant, webhook_id: str, request: Req
         report = REPORT(json.loads(raw))
     except (ValueError, RecursionError, vol.Invalid) as err:
         # Only where it went wrong: the values are personal.
-        path = "/".join(str(p) for p in err.path) if isinstance(err, vol.Invalid) else "not JSON"
+        path = "/".join(_shown(p) for p in err.path) if isinstance(err, vol.Invalid) else "not JSON"
         _LOGGER.warning("Report from the phone was rejected at: %s", path or "top level")
         return json_response({"error": "invalid report", "at": path}, status=400)
     except Exception:
