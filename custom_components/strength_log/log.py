@@ -39,6 +39,8 @@ def _day(value: Any) -> str:
 _COUNT = vol.All(int, vol.Range(min=0, max=1000))
 _NAME = vol.All(str, vol.Length(min=1, max=64))
 _WHOLE = vol.Any(None, vol.All(int, vol.Range(min=-1000, max=1000)))
+_REST = vol.All(int, vol.Range(min=0, max=3600))
+_TEXT = vol.All(str, vol.Length(max=500))
 _BODY = vol.Schema({_NAME: vol.Schema({_day: vol.All(vol.Coerce(float), vol.Range(min=0, max=1000))})})
 
 # Unknown fields are kept: a newer app may already send what this version does not show yet.
@@ -55,6 +57,7 @@ _WORKOUT = vol.Schema(
                         vol.Required("test"): bool,
                         vol.Required("plan"): [_COUNT],
                         vol.Required("sets"): vol.All([_COUNT], vol.Length(min=1)),
+                        vol.Optional("variant"): _NAME,
                     },
                     extra=vol.ALLOW_EXTRA,
                 )
@@ -64,6 +67,7 @@ _WORKOUT = vol.Schema(
         vol.Optional("maxPulse"): _WHOLE,
         vol.Optional("pulseDrop"): _WHOLE,
         vol.Optional("pain"): bool,
+        vol.Optional("painAt"): [_NAME],
     },
     extra=vol.ALLOW_EXTRA,
 )
@@ -73,8 +77,30 @@ _NEXT = vol.Schema(
         vol.Required("validUntil"): _day,
         vol.Required("exercise"): _NAME,
         vol.Required("sets"): [_COUNT],
-        vol.Required("rest"): vol.All(int, vol.Range(min=0, max=3600)),
-        vol.Optional("text"): vol.All(str, vol.Length(max=500)),
+        vol.Required("rest"): _REST,
+        vol.Optional("text"): _TEXT,
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+_COMING = vol.Schema(
+    {
+        vol.Required("date"): _day,
+        vol.Required("exercises"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Required("name"): _NAME,
+                        vol.Optional("variant"): _NAME,
+                        # No sets: not known yet. An empty list: as many reps as possible.
+                        vol.Optional("sets"): [_COUNT],
+                        vol.Optional("rest"): _REST,
+                        vol.Optional("text"): _TEXT,
+                    },
+                    extra=vol.ALLOW_EXTRA,
+                )
+            ],
+            vol.Length(min=1),
+        ),
     },
     extra=vol.ALLOW_EXTRA,
 )
@@ -84,6 +110,7 @@ REPORT = vol.Schema(
         vol.Required("workouts"): [_WORKOUT],
         vol.Optional("deleted", default=list): [_NAME],
         vol.Optional("next"): _NEXT,
+        vol.Optional("coming"): vol.All([_COMING], vol.Length(max=5)),
         vol.Optional("program"): vol.Schema(
             {vol.Required("rows"): vol.All([[_COUNT]], vol.Length(min=1)), vol.Optional("next"): vol.Any(None, _COUNT)},
             extra=vol.ALLOW_EXTRA,
@@ -128,7 +155,9 @@ class TrainingLog:
                 "body": body,
                 "updated_at": datetime.now(dt_util.UTC).isoformat(),
             }
-            for key in ("next", "program"):
+            # An older app does not send `coming`; what a newer one left here would be out of date
+            data.pop("coming", None)
+            for key in ("next", "coming", "program"):
                 if key in report:
                     data[key] = report[key]
             await self._store.async_save(data)
