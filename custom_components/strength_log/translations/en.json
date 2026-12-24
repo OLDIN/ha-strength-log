@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Strength Log",
+        "description": "Adds a page with your workouts to the sidebar. Open it afterwards to connect the phone."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already added."
+    }
+  }
+}

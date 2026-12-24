@@ -1,0 +1,27 @@
+# Secrets and personal data — never in git
+.hygiene-deny
+.env
+# Real workouts never go into git
+private/
+# The local Home Assistant of scripts/dev_ha.sh, with its tokens and webhook address
+ha_config/
+
+# Python / tools
+__pycache__/
+.pytest*
+*.egg-info
+.coverage
+coverage.xml
+.ruff_cache
+.mypy_cache
+.python-version
+.venv-ha/
+.hassfest-core/
+
+# Page tests
+node_modules/
+
+# misc
+.DS_Store
+.vscode/settings.json
+.superpowers/

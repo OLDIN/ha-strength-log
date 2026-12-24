@@ -1,0 +1,42 @@
+# `pre-commit install` sets up three git hooks:
+#   pre-commit — fast checks on the changed files (whitespace, yaml, ruff, hygiene)
+#   commit-msg — the hygiene check on the commit message
+#   pre-push   — scripts/check.sh push: pytest, page tests and hassfest, like CI
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+
+repos:
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v3.2.0
+  hooks:
+  - id: trailing-whitespace
+  - id: end-of-file-fixer
+  - id: check-yaml
+  - id: check-added-large-files
+    args: [--maxkb=30000]
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.17.8
+  hooks:
+  - id: ruff-check
+    args: [--fix]
+  - id: ruff-format
+- repo: local
+  hooks:
+  # No webhook address, no real host (from the git-ignored .hygiene-deny) and no real workouts in any commit
+  - id: hygiene
+    name: hygiene (webhook address, real host, real workouts)
+    entry: python3 tools/hygiene_check.py
+    language: system
+    types: [text]
+  - id: hygiene-message
+    name: hygiene of the commit message
+    entry: python3 tools/hygiene_check.py
+    language: system
+    stages: [commit-msg]
+  - id: push-checks
+    name: pytest + page tests + hassfest
+    entry: scripts/check.sh push
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [pre-push]

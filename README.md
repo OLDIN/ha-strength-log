@@ -1,0 +1,208 @@
+# Strength Log for Home Assistant
+
+<img src="custom_components/strength_log/brand/icon.png" alt="" width="96" align="right">
+
+Keeps finished strength workouts in Home Assistant and shows them on a page of their own, «Сила», in the sidebar.
+The workouts come from an iPhone app that sends a report to a secret webhook address.
+
+**The phone app is a personal one and is not published.** Without it the page stays empty, unless something else sends
+reports in the [format below](#the-report).
+
+## What it does
+
+- Stores every workout the phone sends. The phone can send the same workout again to correct it.
+- Adds the page «Сила», for admins only. The page is in Ukrainian.
+  - **Останнє** (the last workout): reps set by set, reps missing from the plan, the muscles that worked on a drawing
+    of the body, pulse, and what comes next.
+  - **Загалом** (all workouts): how warm each muscle still is (it cools down in 7 days, with a slider for other days),
+    records, progress through the program, best set, weight and waist, and the list of workouts.
+- Creates no entities, events or actions.
+
+The program and all decisions about it live in the phone app. The integration only stores and shows.
+
+## Installation
+
+Needs Home Assistant 2026.3 or later.
+
+### HACS
+
+[![Add to HACS via My Home Assistant][hacs-install-image]][hacs-install-url]
+
+Or by hand:
+
+1. HACS → three dots → **Custom repositories** → add `https://github.com/OLDIN/ha-strength-log` (Integration).
+2. Install **Strength Log** and restart Home Assistant.
+
+### Without HACS
+
+Copy `custom_components/strength_log` into the `custom_components` folder of your configuration and restart
+Home Assistant.
+
+## Setup
+
+1. Add the integration:
+
+   [![Add the integration via My Home Assistant][config-flow-image]][config-flow-url]
+
+   Or by hand: **Settings → Devices & services → Add integration → Strength Log**. There is nothing to fill in.
+2. Check that Home Assistant has an external **https** address: **Settings → System → Network**. Without it the page
+   shows a message instead of the QR code.
+3. Open **Сила** in the sidebar. While there are no workouts, the page shows a QR code. Point the iPhone camera at it
+   and tap the link: the app opens and remembers the address.
+
+If the page is open on the phone itself, tap «Підключити цей телефон» under the code instead. To connect another phone
+later, use **Загалом → Підключити телефон** at the bottom of the page.
+
+## The report
+
+The app sends `POST` with JSON to the webhook address. The address is the `url` parameter of the link in the QR code.
+
+```json
+{
+  "version": 1,
+  "workouts": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "start": "2026-01-10T17:00:00Z",
+      "end": "2026-01-10T17:15:00Z",
+      "exercises": [
+        { "name": "pullUp", "test": false, "plan": [5, 4, 3], "sets": [5, 4, 2] },
+        { "name": "kneeRaise", "test": false, "plan": [], "sets": [10, 8] }
+      ],
+      "maxPulse": 150,
+      "pulseDrop": 25,
+      "pain": false
+    }
+  ],
+  "deleted": [],
+  "next": {
+    "date": "2026-01-12",
+    "validUntil": "2026-01-24",
+    "exercise": "pullUp",
+    "sets": [5, 4, 3],
+    "rest": 150,
+    "text": "Repeat: one rep was missing"
+  },
+  "program": { "next": 1, "rows": [[5, 4, 2], [5, 4, 3], [5, 5, 3]] },
+  "body": {
+    "weight": { "2026-01-08": 80.5, "2026-01-10": 80.2 },
+    "waist": { "2026-01-10": 88 }
+  }
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `version` | yes | always `1` |
+| `workouts` | yes | finished workouts, may be empty |
+| `workouts[].id` | yes | up to 64 characters; the same id replaces the stored workout |
+| `workouts[].start`, `end` | yes | date and time with a time zone |
+| `workouts[].exercises` | yes | at least one; the first is the main one: the plan and the records on the page are about it |
+| `…exercises[].name` | yes | up to 64 characters, see below |
+| `…exercises[].test` | yes | `true` for a test of the maximum: missed reps are not counted then |
+| `…exercises[].plan` | yes | planned reps for each set, may be empty |
+| `…exercises[].sets` | yes | done reps for each set, at least one set |
+| `workouts[].maxPulse`, `pulseDrop` | no | highest pulse, and how much it fell in a minute of rest: whole numbers or `null` |
+| `workouts[].pain` | no | `true` if something hurt |
+| `deleted` | no | ids of workouts to remove |
+| `next` | no | the plan of the next workout |
+| `next.date`, `validUntil` | yes | the day of the workout; after `validUntil` the page offers a test of the maximum instead |
+| `next.exercise` | yes | up to 64 characters |
+| `next.sets` | yes | planned reps for each set; empty means "as many as possible in the first set" |
+| `next.rest` | yes | rest between sets in seconds, up to 3600 |
+| `next.text` | no | why this plan, up to 500 characters |
+| `program` | no | the whole program |
+| `program.rows` | yes | reps of every workout of the program, at least one row |
+| `program.next` | no | index of the coming row, from 0, or `null` |
+| `body` | no | measurements by day, from 0 to 1000; the page shows `weight` (kg) and `waist` (cm) |
+
+"Required" for a field inside `next` or `program` means: when that object is sent.
+
+- Reps are whole numbers from 0 to 1000. Days are `YYYY-MM-DD`.
+- The page has Ukrainian names for `pullUp`, `kneeRaise`, `pushUp` and `squat`; other names are shown as they are.
+  Only `pullUp` and `kneeRaise` colour the muscles so far.
+- Unknown fields inside a workout, an exercise, `next` and `program` are stored as they are. Unknown fields at the top
+  level are dropped.
+
+### How reports are merged
+
+- A workout is removed only when its id is in `deleted`. A phone that lost its history and sends an empty list erases
+  nothing.
+- For each measurement in `body`, everything from the earliest sent day on is replaced by what was sent. Older days
+  stay.
+- Without `next` or `program` in the report, the stored ones stay.
+
+### The reply
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{"version": 1, "stored": ["<id>", …]}` | the report is saved |
+| 200 | empty | the address is wrong: **nothing is saved** |
+| 400 | `{"error": "invalid report", "at": "workouts/0/id"}` | the report does not fit the format; nothing is saved |
+| 405 | empty | any method except `POST` |
+| 413 | `{"error": "too large"}` | the request declares a size of more than 4 MiB |
+| 500 | `{"error": "not stored"}` or `{"error": "internal"}` | the report could not be saved; send it again later |
+
+Home Assistant answers 200 with an empty body even for an unknown webhook address. That is why the reply names the ids
+of the workouts from this report that are now on disk: only an id in `stored` means that the workout has arrived. The
+sender should keep a workout and send it again until its id is in the reply.
+
+## Privacy
+
+- The workouts stay in Home Assistant, in `.storage/strength_log`, and in its backups. The integration sends nothing
+  anywhere, and the page loads nothing from other sites.
+- The page and its data are for admins only.
+- **The webhook address is a secret.** It works from the internet without a login, so whoever has it can add, change
+  and delete workouts. Do not show the QR code or the link to anyone.
+- To get a new address, remove the integration and add it again, then connect the phone again. The workouts stay.
+- When a report is rejected, the log names the place of the mistake, not the values.
+- To delete the workouts too, remove the integration, stop Home Assistant and delete `.storage/strength_log`.
+
+## Development
+
+```bash
+scripts/setup_dev_env.sh            # .venv-ha with Home Assistant + test dependencies (Python 3.14)
+npm ci                              # page test dependencies (vitest, jsdom)
+.venv-ha/bin/pytest                 # tests against a real Home Assistant core
+npm test                            # page tests
+scripts/check.sh                    # what CI runs, except the HACS validation
+```
+
+A local Home Assistant with the integration already added:
+
+```bash
+scripts/dev_ha.sh up                              # http://127.0.0.1:8127; deletes ha_config/ and makes it anew
+scripts/dev_ha.sh send tests/fixtures/month.json  # a month of made-up workouts
+scripts/dev_ha.sh restart
+scripts/dev_ha.sh down
+```
+
+`.venv-ha/bin/pre-commit install` adds the git hooks: ruff, whitespace and the hygiene check before each commit,
+`scripts/check.sh push` before each push. The hygiene check (`tools/hygiene_check.py`) refuses webhook addresses,
+workouts from a real phone and the values listed in the git-ignored `.hygiene-deny`; put the external host of your
+Home Assistant there first. All workouts in this repository are made up.
+
+Releases: [docs/VERSION_MANAGEMENT.md](docs/VERSION_MANAGEMENT.md).
+
+## Credits
+
+- Body shapes: [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter),
+  MIT, Copyright (c) 2022 ELABBASSI Hicham
+  ([licence](custom_components/strength_log/frontend/body-shapes-LICENSE.txt)).
+- How much each muscle works comes from EMG studies, rounded and scaled to the main muscle:
+  - pull-up: Youdas JW et al., *Journal of Strength and Conditioning Research*, 2010
+    ([PMID 21068680](https://pubmed.ncbi.nlm.nih.gov/21068680/)). Forearms were not measured there; their share is
+    an estimate;
+  - hanging knee raise: Escamilla RF et al., *Physical Therapy*, 2006
+    ([PMID 16649890](https://pubmed.ncbi.nlm.nih.gov/16649890/)).
+- Icon: "arm-flex" from [Material Design Icons](https://pictogrammers.com/library/mdi/icon/arm-flex/) (`@mdi/svg`),
+  [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), recoloured and cropped.
+
+## License
+
+[MIT](LICENSE)
+
+[hacs-install-url]: https://my.home-assistant.io/redirect/hacs_repository/?owner=OLDIN&repository=ha-strength-log&category=integration
+[hacs-install-image]: https://my.home-assistant.io/badges/hacs_repository.svg
+[config-flow-url]: https://my.home-assistant.io/redirect/config_flow_start/?domain=strength_log
+[config-flow-image]: https://my.home-assistant.io/badges/config_flow_start.svg

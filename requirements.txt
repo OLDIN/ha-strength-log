@@ -1,0 +1,12 @@
+# Tests and a local Home Assistant. The first line pins the matching homeassistant version (-> HA 2026.10.4).
+pytest-homeassistant-custom-component==0.13.375
+PyQRCode==1.2.1
+# The versions from homeassistant/package_constraints.txt of that release
+habluetooth==7.1.2
+home-assistant-frontend==20260930.5
+hassil==3.12.1
+home-assistant-intents==2026.10.6
+
+# Development tools
+pre-commit>=3.7.1
+ruff
