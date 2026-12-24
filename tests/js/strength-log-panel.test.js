@@ -200,6 +200,25 @@ describe('strength-log-panel', () => {
       expect(next()).not.toContain('Підтягування:'); // the count is not known yet
     });
 
+    it('says "as many as you can" once per exercise, not again as the reason', () => {
+      const plan = (text) => ['pushUp', 'squat'].map((name) => ({ name, variant: 'regular', sets: [], rest: 120, text }));
+      const { next, card, $, send } = open(log([workout(TODAY, [5])], { coming: [{ date: '2026-03-21', exercises: plan('Перший підхід: скільки зможеш') }] }));
+      expect(next()).toBe('Далі Груди і ноги Завтра, 21 березня Віджимання: скільки зможеш Присідання: скільки зможеш Відпочинок між підходами 2:00');
+      $('.next [data-d]').click();
+      expect(card().match(/скільки зможеш/g)).toHaveLength(2);
+      send(log([workout(TODAY, [5])], { coming: [{ date: '2026-03-21', exercises: plan('Була перерва, тому знову скільки зможеш') }] }));
+      expect(next()).toContain('Віджимання: була перерва'); // a real reason stays
+    });
+
+    it('names both groups of a day on the strip', () => {
+      const { day } = open(sparse());
+      const name = (d) => day(d).querySelector(':scope > span:last-child').textContent;
+      expect(name('2026-03-19')).toBe('Спина');
+      expect(name('2026-03-20')).toBe('');
+      expect(name('2026-03-21')).toBe('Груди і\u00a0ноги'); // breaks before «і», not after it
+      expect(name('2026-03-23')).toBe('Спина і\u00a0прес');
+    });
+
     it('shows a planned day with outlined bars and bricks, and a day with nothing as rest', () => {
       const { $, day, card, bricks } = open(sparse());
       expect(day('2026-03-21').querySelector('.bars').classList).toContain('plan');
@@ -229,6 +248,7 @@ describe('strength-log-panel', () => {
       expect(words(chart('Присідання'))).toBe('Присідання Ще не робив');
       expect(words(chart('Вага'))).toBe('Вага 80,3 кг 18 березня');
       expect(words(chart('Талія'))).toBe('Талія Запиши в додатку');
+      expect(chart('Підтягування').textContent).toContain('крок\u00a02\u00a0з\u00a03'); // never broken over two lines
     });
 
     it('follows the theme, and the system while Home Assistant has not told the theme', () => {
@@ -252,6 +272,9 @@ describe('strength-log-panel', () => {
     it('counts sets for the muscles that work hard and tells when they last did', () => {
       const { row, words, day } = open(sparse());
       expect(words(row('lats'))).toBe('Спина 3 цього дня');
+      expect(words(row('chest'))).toBe('Груди 0 лише трохи'); // pull-ups warm the chest in the figure, but do not count here
+      expect(words(row('triceps'))).toBe('Трицепси 0 ще ні');
+      day('2026-03-18').click();
       expect(words(row('chest'))).toBe('Груди 0 ще ні');
       day('2026-03-20').click();
       expect(words(row('biceps'))).toBe('Біцепси 3 день тому');
