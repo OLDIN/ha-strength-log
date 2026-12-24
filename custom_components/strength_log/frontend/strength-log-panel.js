@@ -61,6 +61,8 @@ const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 const label = (e) => own(EXERCISES, e.name)?.n ?? esc(e.name);
 const variant = (e) => (e.variant ? own(own(EXERCISES, e.name)?.v, e.variant) ?? esc(e.variant) : '');
 const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? esc(e.sets.join(', ')) : 'скільки зможеш');
+// What the app writes when it has no other reason for a plan without counts only repeats `counts`
+const reasoned = (e) => e.text && !(e.sets?.length === 0 && e.text === 'Перший підхід: скільки зможеш');
 const title = (exercises) => {
   const [first, ...rest] = new Set(exercises.map((e) => own(EXERCISES, e.name)?.d ?? esc(e.name)));
   return rest.length ? `${[first, ...rest.slice(0, -1).map(low)].join(', ')} і ${low(rest.at(-1))}` : first;
@@ -109,6 +111,10 @@ export class Model {
   lastDay(m, day, name) {
     return this.list.findLast((w) => w.day <= day && (name ? this.work(m, w).some((e) => e.name === name) : this.work(m, w, WORKS).length))?.day;
   }
+  /** Whether the muscle did anything at all by that day. */
+  helped(m, day) {
+    return this.list.some((w) => w.day <= day && this.work(m, w).length > 0);
+  }
   sets(m, day) {
     const week = this.list.filter((w) => w.day <= day && w.day > day - 7);
     return sum(week.flatMap((w) => this.work(m, w, WORKS).map((e) => e.sets.filter((n) => n > 0).length)));
@@ -136,7 +142,7 @@ h2{font-size:21px;font-weight:500;line-height:1.2;margin:0}h3{font-size:16px;fon
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
 .strip{position:relative;display:flex;gap:3px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;border-bottom:1px solid var(--line);padding:2px 2px 10px}
 .day,.more{flex:1 0 50px;min-width:50px;border-radius:10px;padding:6px 2px 7px;text-align:center;font-size:12px;line-height:1.25;color:var(--mute)}.more{flex:none;padding:0 12px;color:var(--s1);font-size:14px}
-.day b{display:block;font-size:15px;color:var(--ink);white-space:nowrap}.day[aria-current] b{color:var(--s1)}.day span{display:block;height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.day:disabled{cursor:default;opacity:.55}
+.day b{display:block;font-size:15px;color:var(--ink);white-space:nowrap}.day[aria-current] b{color:var(--s1)}.day span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;height:2.5em;overflow:hidden;overflow-wrap:anywhere}.day:disabled{cursor:default;opacity:.55}
 .day:enabled:hover{background:color-mix(in srgb,var(--chip) 60%,transparent)}.day[aria-pressed=true]{background:var(--chip)!important}.day:focus-visible{outline-offset:-2px}
 .day .bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:62px;margin-bottom:6px}.bars.many{gap:1px}.bars i{flex:0 1 4px;min-width:1px;border-radius:2px;background:var(--s1)}.bars i+.gap{margin-left:3px}.bars.plan i{background:none;box-shadow:inset 0 0 0 1px var(--s1)}
 .bodies{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;touch-action:manipulation}.bodies svg{display:block;width:100%;max-height:520px}
@@ -307,7 +313,7 @@ export class StrengthLogPanel extends HTMLElement {
     this.fill('.strip', (start > begin ? '<button class="more" data-more>Раніше</button>' : '') + days.map(({ d, done, exercises: x }) => {
       const month = d === start || fmt(d, { day: 'numeric' }) === '1' ? ` ${fmt(d, { month: 'short' }).replace('.', '')}` : '';
       const all = x.flatMap((e, i) => bars(e).map((n, k) => `<i${i && !k ? ' class="gap"' : ''} style="height:${Math.max(2, n * unit) || 0}px"></i>`));
-      return `<button class="day" data-d="${d}"${d === today ? ' aria-current="date"' : ''}${d > end ? ' disabled' : ''} aria-label="${full(d)}${x.length ? `, ${low(title(x))}${done ? '' : ', за планом'}` : ''}"><span class="bars${all.length > 7 ? ' many' : ''}${done ? '' : ' plan'}">${all.join('')}</span>${fmt(d, { weekday: 'short' })}<b>${fmt(d, { day: 'numeric' })}${month}</b><span>${x.length ? title(x.slice(0, 1)) : ''}</span></button>`;
+      return `<button class="day" data-d="${d}"${d === today ? ' aria-current="date"' : ''}${d > end ? ' disabled' : ''} aria-label="${full(d)}${x.length ? `, ${low(title(x))}${done ? '' : ', за планом'}` : ''}"><span class="bars${all.length > 7 ? ' many' : ''}${done ? '' : ' plan'}">${all.join('')}</span>${fmt(d, { weekday: 'short' })}<b>${fmt(d, { day: 'numeric' })}${month}</b><span>${x.length ? title(x).replace(' і ', ' і\u00a0') : ''}</span></button>`;
     }).join(''));
     if (this.$('.strip')._html !== before) this.moved = true;
   }
@@ -353,7 +359,7 @@ export class StrengthLogPanel extends HTMLElement {
     const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const rests = exercises.filter((e) => e.rest), one = new Set(rests.map((e) => e.rest)).size === 1;
     return [
-      ...exercises.filter((e) => e.text).map((e) => (exercises.length > 1 ? `${label(e)}: ${low(esc(e.text))}` : esc(e.text))),
+      ...exercises.filter(reasoned).map((e) => (exercises.length > 1 ? `${label(e)}: ${low(esc(e.text))}` : esc(e.text))),
       rests.length && `Відпочинок між підходами${one ? ` ${clock(rests[0].rest)}` : `: ${rests.map((e) => `${low(label(e))} ${clock(e.rest)}`).join(', ')}`}`,
     ].filter(Boolean);
   }
@@ -403,7 +409,7 @@ export class StrengthLogPanel extends HTMLElement {
       el.setAttribute('aria-pressed', el.dataset.m === s.m);
       el.querySelector('i').style.width = `${(n / top) * 100}%`;
       el.querySelector('b').textContent = n;
-      el.querySelector('small').textContent = last == null ? 'ще ні' : this.ago(last);
+      el.querySelector('small').textContent = last != null ? this.ago(last) : model.helped(el.dataset.m, day) ? 'лише трохи' : 'ще ні';
     }
   }
   muscle(m) {
@@ -424,7 +430,7 @@ export class StrengthLogPanel extends HTMLElement {
       // Another variant is another exercise: its reps say nothing about this one
       const all = done.filter((x) => same(last)(x.e)), row = name === 'pullUp' && program?.rows[program.next];
       const points = all.map(({ w, e }) => ({ x: w.at, y: sum(e.sets), note: `${long(w.day)}: ${esc(e.sets.join(', '))}` }));
-      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${max(all.flatMap((x) => x.e.sets))}`, row && `крок ${program.next + 1} з ${program.rows.length}`];
+      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${max(all.flatMap((x) => x.e.sets))}`, row && `крок\u00a0${program.next + 1}\u00a0з\u00a0${program.rows.length}`];
       return { n: label({ name }), unit: 'за тренування', points, note: cap(note.filter(Boolean).join(', ')) };
     }).concat(Object.entries(MEASURES).map(([key, [n, unit]]) => {
       const points = Object.entries(body[key] || {}).map(([d, y]) => ({ x: parseDay(d), y, note: long(parseDay(d)) })).sort((a, b) => a.x - b.x);
