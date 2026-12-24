@@ -1,4 +1,8 @@
-"""Shared fixtures. `month.json` is made up: pullup-report --month (the phone app's own encoder)."""
+"""Shared fixtures, both made up.
+
+`month.json` is what the app sent before 0.2.0: pullup-report --month (the phone app's own encoder).
+`two_groups.json` comes from make_two_groups.py and has several exercises, variants and `coming`.
+"""
 
 from __future__ import annotations
 
@@ -22,6 +26,11 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture
 def month() -> dict:
     return json.loads((Path(__file__).parent / "fixtures/month.json").read_text())
+
+
+@pytest.fixture
+def two_groups() -> dict:
+    return json.loads((Path(__file__).parent / "fixtures/two_groups.json").read_text())
 
 
 @pytest.fixture

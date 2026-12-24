@@ -17,6 +17,7 @@ from custom_components.strength_log.const import DOMAIN, PANEL_URL
 from custom_components.strength_log.log import TrainingLog
 
 from .conftest import WEBHOOK_ID
+from .fixtures.make_two_groups import report as make_two_groups
 
 URL = f"/api/webhook/{WEBHOOK_ID}"
 
@@ -253,3 +254,82 @@ async def test_keys_from_the_sender_do_not_reach_the_log(hass, entry, hass_clien
     assert response.status == 400
     assert (await response.json())["at"].startswith("body/<key>")
     assert not [r for r in caplog.records if "fake line" in r.getMessage()]
+
+
+def test_fixture_of_two_groups_is_what_its_script_makes(two_groups) -> None:
+    assert two_groups == make_two_groups()
+
+
+async def test_several_exercises_and_the_coming_workouts_are_stored(
+    hass, entry, hass_client_no_auth, two_groups
+) -> None:
+    assert (await send(await hass_client_no_auth(), two_groups)).status == 200
+    fresh = TrainingLog(hass)
+    await fresh.async_load()
+    view = fresh.view()
+    assert view["coming"] == two_groups["coming"]
+    assert [w["exercises"] for w in view["workouts"]] == [w["exercises"] for w in two_groups["workouts"]]
+    assert [w["painAt"] for w in view["workouts"] if w["pain"]] == [["knee"]]
+
+
+async def test_not_known_yet_and_as_many_as_possible_stay_different(hass, entry, hass_client_no_auth) -> None:
+    coming = [{"date": "2026-01-12", "grip": "wide", "exercises": [{"name": "squat"}, {"name": "pushUp", "sets": []}]}]
+    await send(await hass_client_no_auth(), {"version": 1, "workouts": [], "coming": coming})
+    assert hass.data[DOMAIN].view()["coming"] == coming
+
+
+async def test_each_report_replaces_the_coming_workouts(hass, entry, hass_client_no_auth, month, two_groups) -> None:
+    client = await hass_client_no_auth()
+    await send(client, two_groups)
+    await send(client, two_groups | {"coming": two_groups["coming"][1:]})
+    assert hass.data[DOMAIN].view()["coming"] == two_groups["coming"][1:]
+    # An older app knows nothing about them, and its own plan must not be hidden by a stale one
+    await send(client, month)
+    assert "coming" not in hass.data[DOMAIN].view()
+    assert hass.data[DOMAIN].view()["next"] == month["next"]
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda c: c.extend(c[:1]),  # six
+        lambda c: c[0].pop("date"),
+        lambda c: c[0].update(date="soon"),
+        lambda c: c[0].pop("exercises"),
+        lambda c: c[0].update(exercises=[]),
+        lambda c: c[0]["exercises"][0].pop("name"),
+        lambda c: c[0]["exercises"][0].update(name="x" * 65),
+        lambda c: c[0]["exercises"][0].update(variant=5),
+        lambda c: c[0]["exercises"][0].update(sets=["<b>"]),
+        lambda c: c[0]["exercises"][0].update(sets=None),
+        lambda c: c[0]["exercises"][0].update(rest=3601),
+        lambda c: c[0]["exercises"][0].update(text="x" * 501),
+    ],
+)
+async def test_coming_workouts_are_typed(hass, entry, hass_client_no_auth, two_groups, spoil) -> None:
+    spoil(two_groups["coming"])
+    response = await send(await hass_client_no_auth(), two_groups)
+    assert response.status == 400
+    assert (await response.json())["at"].startswith("coming")
+    assert hass.data[DOMAIN].view()["workouts"] == []
+
+
+@pytest.mark.parametrize("spoil", [{"painAt": "knee"}, {"painAt": [5]}, {"painAt": ["x" * 65]}])
+async def test_place_of_pain_is_typed(hass, entry, hass_client_no_auth, month, spoil) -> None:
+    month["workouts"][0] |= spoil
+    assert (await send(await hass_client_no_auth(), month)).status == 400
+
+
+async def test_log_written_by_0_1_1_loads_unchanged(hass, hass_storage, month) -> None:
+    data = {
+        "workouts": {w["id"]: w for w in month["workouts"]},
+        "body": month["body"],
+        "updated_at": "2026-12-24T18:00:00+00:00",
+        "next": month["next"],
+        "program": month["program"],
+    }
+    hass_storage[DOMAIN] = {"version": 1, "minor_version": 1, "key": DOMAIN, "data": copy.deepcopy(data)}
+    log = TrainingLog(hass)
+    await log.async_load()
+    assert log.data == data
+    assert log.view() == data | {"workouts": month["workouts"]}
