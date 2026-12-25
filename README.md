@@ -127,7 +127,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 | `workouts[].pain` | no | `true` if something hurt |
 | `workouts[].painAt` | no | where: a list of `elbow`, `shoulder`, `knee`, `back` or other names up to 64 characters |
 | `deleted` | no | ids of workouts to remove |
-| `coming` | no | the next workouts in order, up to 5; out of date 14 days after the last workout |
+| `coming` | no | the next workouts in order, up to 5; after 8 days without training a plan from before that is shown as a light day without numbers |
 | `coming[].date` | yes | the first day the workout may be done |
 | `coming[].exercises` | yes | at least one, with a `name` and maybe a `variant` and a `unit`, as above |
 | `coming[].exercises[].sets` | no | planned reps for each set; empty means "as many as possible", absent means "not known yet" |
