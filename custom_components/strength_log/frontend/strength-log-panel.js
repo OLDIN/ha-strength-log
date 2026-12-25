@@ -2,11 +2,14 @@
 // Body shapes: react-native-body-highlighter, MIT, Copyright (c) 2022 ELABBASSI Hicham (body-shapes-LICENSE.txt)
 
 // n: the exercise, d: what a workout with it is called, v: its variants
+const BANDS = { light: 'легка резинка', medium: 'середня резинка', heavy: 'важка резинка' };
 const EXERCISES = {
   pullUp: { n: 'Підтягування', d: 'Спина' },
   kneeRaise: { n: 'Підйом колін', d: 'Прес', v: { knees: 'коліна', chest: 'коліна до грудей', straight: 'прямі ноги' } },
   pushUp: { n: 'Віджимання', d: 'Груди', v: { knees: 'з колін', regular: 'звичайні', feetUp: 'ноги на стільці' } },
   squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: 'звичайні', split: 'болгарські' } },
+  facePull: { n: 'Тяга до обличчя', d: 'Спина', v: BANDS },
+  bandHinge: { n: 'Нахили з резинкою', d: 'Ноги', v: BANDS },
 };
 // Share of work, the main muscle = 1.
 // Pull-up: mean EMG from Youdas 2010 (PMID 21068680); the forearms were not measured, 0.5 is an estimate: they hold the bar.
@@ -15,22 +18,23 @@ const EXERCISES = {
 // back part was measured there, the front part does the work), abs, oblique.
 // Squat: all estimates, no measurement without a weight was found. The order of thighs and glutes is that of the
 // single-leg exercises in PMID 32236133.
+// With a band: all estimates.
 const MUSCLES = {
   lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, kneeRaise: 0.4 } },
-  biceps: { n: 'Біцепси', by: { pullUp: 0.71 } },
-  cuff: { n: 'Підостьові м’язи', by: { pullUp: 0.61 } },
-  forearm: { n: 'Передпліччя', by: { pullUp: 0.5 } },
-  trap: { n: 'Трапеція', by: { pullUp: 0.41 } },
+  biceps: { n: 'Біцепси', by: { pullUp: 0.71, facePull: 0.4 } },
+  cuff: { n: 'Підостьові м’язи', by: { facePull: 0.7, pullUp: 0.61 } },
+  forearm: { n: 'Передпліччя', by: { pullUp: 0.5, facePull: 0.3 } },
+  trap: { n: 'Трапеція', by: { facePull: 1, pullUp: 0.41 } },
   chest: { n: 'Груди', by: { pushUp: 1, pullUp: 0.41 } },
-  erector: { n: 'Розгиначі спини', by: { pullUp: 0.33, squat: 0.3 } },
+  erector: { n: 'Розгиначі спини', by: { bandHinge: 0.7, pullUp: 0.33, squat: 0.3 } },
   oblique: { n: 'Косі м’язи живота', by: { kneeRaise: 0.7, pushUp: 0.3, pullUp: 0.27 } },
   abs: { n: 'Прес', by: { kneeRaise: 1, pushUp: 0.3 } },
   quads: { n: 'Квадрицепси', by: { squat: 1 } },
-  delts: { n: 'Дельти', by: { pushUp: 0.6 } },
+  delts: { n: 'Дельти', by: { facePull: 0.8, pushUp: 0.6 } },
   triceps: { n: 'Трицепси', by: { pushUp: 0.9 } },
-  glutes: { n: 'Сідниці', by: { squat: 0.6 } },
-  hams: { n: 'Задня поверхня стегна', by: { squat: 0.3 } },
-  adductors: { n: 'Привідні м’язи стегна', by: { squat: 0.4 } },
+  glutes: { n: 'Сідниці', by: { bandHinge: 0.8, squat: 0.6 } },
+  hams: { n: 'Задня поверхня стегна', by: { bandHinge: 1, squat: 0.3 } },
+  adductors: { n: 'Привідні м’язи стегна', by: { squat: 0.4, bandHinge: 0.3 } },
   calves: { n: 'Литки', by: { squat: 0.2 } },
 };
 const GROUPS = { lats: 'Спина', biceps: 'Біцепси', chest: 'Груди', triceps: 'Трицепси', delts: 'Плечі', abs: 'Прес', quads: 'Стегна', glutes: 'Сідниці' };
