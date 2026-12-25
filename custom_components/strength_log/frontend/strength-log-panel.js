@@ -1,13 +1,14 @@
 // The «Сила» page. Shows what the phone sent; the program and its decisions live in the phone app.
 // Body shapes: react-native-body-highlighter, MIT, Copyright (c) 2022 ELABBASSI Hicham (body-shapes-LICENSE.txt)
 
-// n: the exercise, d: what a workout with it is called, v: its variants, small: does not name a workout with others in it
+// n: the exercise, d: what a workout with it is called, v: its variants, small: does not name a workout with others in it.
+// The regular variant is the exercise itself: it has no name, except in the progress of an exercise with several.
 const BANDS = { light: 'легка резинка', medium: 'середня резинка', heavy: 'важка резинка' };
 const EXERCISES = {
   pullUp: { n: 'Підтягування', d: 'Спина' },
   kneeRaise: { n: 'Підйом колін', d: 'Прес', v: { knees: 'коліна', chest: 'коліна до грудей', straight: 'прямі ноги' } },
-  pushUp: { n: 'Віджимання', d: 'Груди', v: { knees: 'з колін', regular: 'звичайні', feetUp: 'ноги на стільці' } },
-  squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: 'звичайні', split: 'болгарські' } },
+  pushUp: { n: 'Віджимання', d: 'Груди', v: { knees: 'з колін', regular: '', feetUp: 'ноги на стільці' } },
+  squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: '', split: 'болгарські' } },
   bridge: { n: 'Сідничний місток', d: 'Ноги', v: { bothLegs: 'на двох ногах', oneLeg: 'на одній нозі' } },
   facePull: { n: 'Тяга до обличчя', d: 'Спина', v: BANDS },
   bandHinge: { n: 'Нахили з резинкою', d: 'Ноги', v: BANDS },
@@ -132,8 +133,8 @@ export class Model {
     return sum(week.flatMap((w) => this.work(m, w, WORKS).map((e) => e.sets.filter((n) => n > 0).length)));
   }
   record(w, e) {
-    const before = this.list.slice(0, this.list.indexOf(w)).flatMap((x) => x.exercises.filter(same(e)));
-    return max(e.sets) > max(before.flatMap((x) => x.sets));
+    const best = max(this.list.slice(0, this.list.indexOf(w)).flatMap((x) => x.exercises.filter(same(e))).flatMap((x) => x.sets));
+    return best > 0 && max(e.sets) > best; // the first time there is nothing to beat
   }
   short(e) {
     return e.test ? 0 : sum(e.plan.map((p, i) => Math.max(0, p - (e.sets[i] || 0))));
@@ -162,6 +163,7 @@ h2{font-size:21px;font-weight:500;line-height:1.2;margin:0}h3{font-size:16px;fon
 .m[aria-pressed=true] path{stroke:var(--ink);stroke-width:5}.m:focus-visible path{stroke:var(--s1);stroke-width:7}
 .scale{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin-top:12px}.scale i{flex:1;height:6px;border-radius:3px}
 .muscle{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:14px}.muscle h3{margin:0;flex:1 0 100%}
+.here{padding:2px 8px 10px;font-size:14px}.here h3{font-size:14px;margin:0}
 .side{container:side/inline-size;display:grid;gap:22px;align-content:start}.duo{display:grid;gap:14px}
 .exs{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:flex-end;margin-top:16px}.exs>div{min-width:0}.cols{display:flex;align-items:flex-end;gap:7px;margin-bottom:8px}.cols div{width:24px;min-width:4px;display:flex;flex-direction:column;gap:var(--gap)}
 .cols i{height:var(--h);border-radius:4px;background:var(--s1)}.cols .o{background:none;box-shadow:inset 0 0 0 1.5px var(--s1)}.cols .miss{background:none;box-shadow:inset 0 0 0 1.5px var(--miss)}
@@ -176,7 +178,7 @@ h2{font-size:21px;font-weight:500;line-height:1.2;margin:0}h3{font-size:16px;fon
 @container side (min-width:500px){.duo:not(:has([hidden])){grid-template-columns:1.35fr 1fr}.exs{column-gap:20px}}
 @container side (min-width:640px){.duo:not(:has([hidden])){grid-template-columns:1.7fr 1fr}.exs{column-gap:40px}}
 @container page (min-width:640px){.lay{padding:20px 24px 48px}.day{font-size:12.5px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container page (min-width:1060px){.lay{grid-template-columns:370px 1fr;gap:26px 44px;padding:22px 32px 56px}.strip,.trends,.foot{grid-column:1/-1}.bodies svg{max-height:585px}.muscle{min-height:46px;align-content:start}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container page (min-width:1060px){.lay{grid-template-columns:370px 1fr;gap:26px 44px;padding:22px 32px 56px}.strip,.trends,.foot{grid-column:1/-1}.here{display:none}.bodies svg{max-height:585px}.muscle{min-height:46px;align-content:start}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @container page (min-width:1150px){.lay{grid-template-columns:minmax(440px,5fr) 7fr}}
 @media (hover:hover){.m:not([aria-pressed=true]):hover path{stroke:var(--mute);stroke-width:3}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
@@ -189,8 +191,8 @@ const page = () => `<div class="lay"><div class="strip" role="group" aria-label=
 <div class="scale"><span>відпочило</span><i></i><span>щойно працювало</span></div><div class="muscle" aria-live="polite"></div></section>
 <div class="side"><div class="duo"><section class="card now" aria-live="polite"></section><section class="card next"></section></div>
 <section class="week"><h3>Підходів за 7 днів</h3><div class="goal"><span><i>для росту ${GROWTH}</i></span><span>востаннє</span></div>${Object.entries(GROUPS)
-  .map(([m, n]) => `<button class="row" data-m="${m}"><span>${n}</span><span class="bar"><i></i></span><b></b><small></small></button>`).join('')}</section></div>
-<section class="trends"><h2>Що змінюється</h2><div class="grid"></div></section>
+  .map(([m, n]) => `<button class="row" data-m="${m}"><span>${n}</span><span class="bar"><i></i></span><b></b><small></small></button>`).join('')}<div class="here" hidden></div></section></div>
+<section class="trends"><h2>Прогрес</h2><div class="grid"></div></section>
 <section class="foot"><button class="link" data-pair aria-expanded="false">Підключити телефон</button><div class="qr" hidden></div></section></div>`;
 
 export class StrengthLogPanel extends HTMLElement {
@@ -237,6 +239,8 @@ export class StrengthLogPanel extends HTMLElement {
 
   today() { return dayOf(new Date(), this._hass.config?.time_zone); }
   get day() { return this.s.day ?? this.model.last; }
+  /** The day of the figure and the table. Only the phone knows what will be done until a day to come, so there it is today. */
+  get seen() { return Math.min(this.day, this.model.today); }
 
   show(data) {
     this._data = data;
@@ -249,7 +253,7 @@ export class StrengthLogPanel extends HTMLElement {
     if (!this.$('.lay')) main.innerHTML = page();
     this.strip();
     this.$('.next').hidden = !this.fill('.next', this.next());
-    this.fill('.grid', this.trends());
+    this.$('.trends').hidden = !this.fill('.grid', this.trends());
     this.charts.forEach((_, i) => this.read(i));
     this.paint();
   }
@@ -392,77 +396,84 @@ export class StrengthLogPanel extends HTMLElement {
     const i = Math.max(1, stops.findIndex((s) => s[0] >= h)), [a, x] = stops[i - 1], [b, y] = stops[i], t = (h - a) / (b - a);
     return `rgb(${x.map((v, k) => Math.round(v + (y[k] - v) * t))})`;
   }
-  ago(day) {
-    const n = this.day - day;
-    return !n ? (day === this.model.today ? 'сьогодні' : 'цього дня') : n === 1 ? 'день тому' : `${n} ${plural(n, 'день', 'дні', 'днів')} тому`;
-  }
+  /** A date and not «2 дні тому»: that would be read from today, not from the chosen day. */
+  when(day, month) { return day === this.model.today ? 'сьогодні' : fmt(day, { day: 'numeric', month }).replace('.', ''); }
   /** Everything that depends on the chosen day, the chosen muscle and the theme. */
   paint() {
     if (!this.model) return;
-    const { model, day, s } = this;
+    const { model, day, seen, s } = this, now = seen === model.today, from = seen - 6; // the first of the 7 days in the table
     for (const b of this.$$('.day')) {
       const on = +b.dataset.d === day;
       b.setAttribute('aria-pressed', on);
       b.tabIndex = on ? 0 : -1;
     }
     if (this.moved) { this.moved = false; this.center(); }
-    this.$('.body h2').textContent = `М’язи ${day === model.today ? 'сьогодні' : long(day)}`;
+    this.$('.body h2').textContent = `М’язи ${now ? 'сьогодні' : long(seen)}`;
+    this.$('.week h3').textContent = now ? 'Підходів за 7 днів'
+      : `Підходів з ${fmt(from, { month: 'long' }) === fmt(seen, { month: 'long' }) ? fmt(from, { day: 'numeric' }) : long(from)} по ${long(seen)}`;
     for (const g of this.$$('.m')) {
-      g.style.fill = this.color(model.heat(g.dataset.m, day));
+      g.style.fill = this.color(model.heat(g.dataset.m, seen));
       g.setAttribute('aria-pressed', g.dataset.m === s.m);
     }
     this.$('.scale i').style.background = `linear-gradient(90deg,${[0, 0.3, 0.7, 1].map((h) => this.color(h))})`;
-    this.fill('.muscle', this.muscle(s.m));
+    this.fill('.muscle', s.m ? `<h3>${MUSCLES[s.m].n}</h3>${this.muscle(s.m)}` : '<p class="mute">Вибери м’яз на малюнку або в таблиці</p>');
+    // In one column the figure is out of sight from the table, so the row explains the muscle too
+    const here = this.$('.here'), row = s.m && this.$(`.row[data-m=${s.m}]`);
+    here.hidden = !row;
+    if (row) {
+      row.after(here);
+      this.fill('.here', `${GROUPS[s.m] === MUSCLES[s.m].n ? '' : `<h3>${MUSCLES[s.m].n}</h3>`}${this.muscle(s.m)}`);
+    }
     this.fill('.now', this.card(day));
-    const rows = [...this.$$('.row')].map((el) => [el, model.sets(el.dataset.m, day)]), top = Math.max(GROWTH + 4, max(rows.map((r) => r[1])) + 1);
+    const rows = [...this.$$('.row')].map((el) => [el, model.sets(el.dataset.m, seen)]), top = Math.max(GROWTH + 4, max(rows.map((r) => r[1])) + 1);
     this.$('.week').style.setProperty('--goal', `${(GROWTH / top) * 100}%`);
     for (const [el, n] of rows) {
-      const last = model.lastDay(el.dataset.m, day);
+      const last = model.lastDay(el.dataset.m, seen);
       el.setAttribute('aria-pressed', el.dataset.m === s.m);
       el.querySelector('i').style.width = `${(n / top) * 100}%`;
       el.querySelector('b').textContent = n;
-      el.querySelector('small').textContent = last != null ? this.ago(last) : model.helped(el.dataset.m, day) ? 'лише трохи' : 'ще ні';
+      el.querySelector('small').textContent = last != null ? this.when(last, 'short') : model.helped(el.dataset.m, seen) ? 'лише трохи' : 'ще ні';
     }
   }
   muscle(m) {
-    if (!m) return '<p class="mute">Вибери м’яз на малюнку або в таблиці</p>';
     // Each exercise has its own day: the one in the table is only about those that load the muscle enough
-    return `<h3>${MUSCLES[m].n}</h3>${Object.entries(MUSCLES[m].by).map(([name, v]) => {
-      const last = this.model.lastDay(m, this.day, name);
-      return `<p>${label({ name })}: ${role(v)}<span class="mute">, ${last == null ? 'ще не робив' : this.ago(last)}</span></p>`;
-    }).join('')}`;
+    return Object.entries(MUSCLES[m].by).map(([name, v]) => {
+      const last = this.model.lastDay(m, this.seen, name);
+      return `<p>${label({ name })}: ${role(v)}<span class="mute">, ${last == null ? 'ще не робив' : this.when(last, 'long')}</span></p>`;
+    }).join('');
   }
 
   trends() {
     const { list, body, program } = this.model;
     const done = list.flatMap((w) => real(w).filter((e) => max(e.sets) > 0).map((e) => ({ w, e })));
-    this.charts = [...new Set([...Object.keys(EXERCISES), ...done.map((x) => x.e.name)])].map((name) => {
-      const last = done.findLast((x) => x.e.name === name)?.e;
-      if (!last) return { n: label({ name }), none: 'Ще не робив' };
+    const names = new Set(done.map((x) => x.e.name)), known = Object.keys(EXERCISES).filter((name) => names.has(name));
+    this.charts = [...new Set([...known, ...names])].map((name) => {
+      const last = done.findLast((x) => x.e.name === name).e;
       // Another variant is another exercise: its reps say nothing about this one
       const all = done.filter((x) => same(last)(x.e)), row = name === 'pullUp' && program?.rows[program.next];
       const points = all.map(({ w, e }) => ({ x: w.at, y: sum(e.sets), note: `${long(w.day)}: ${counts(e)}` }));
-      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${amount(last, max(all.flatMap((x) => x.e.sets)))}`, row && `крок\u00a0${program.next + 1}\u00a0з\u00a0${program.rows.length}`];
-      return { n: label({ name }), unit: `${held(last) ? 'с ' : ''}за тренування`, points, note: cap(note.filter(Boolean).join(', ')) };
-    }).concat(Object.entries(MEASURES).map(([key, [n, unit]]) => {
-      const points = Object.entries(body[key] || {}).map(([d, y]) => ({ x: parseDay(d), y, note: long(parseDay(d)) })).sort((a, b) => a.x - b.x);
-      return points.length ? { n, unit, points, note: points.length > 1 ? `Спочатку ${num(points[0].y)}` : points[0].note } : { n, none: 'Запиши в додатку' };
+      // The regular variant is named only where another one was done too: `спочатку` is about this one
+      const mixed = done.some((x) => x.e.name === name && !same(last)(x.e));
+      const note = [variant(last) || (mixed && last.variant === 'regular' && 'звичайні'), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${amount(last, max(all.flatMap((x) => x.e.sets)))}`, row && `крок програми\u00a0${program.next + 1}\u00a0з\u00a0${program.rows.length}`];
+      return { n: label({ name }), unit: (y) => `${held(last) ? 'с' : plural(y, 'повтор', 'повтори', 'повторів')} за\u00a0тренування`, points, note: cap(note.filter(Boolean).join(', ')) };
+    }).concat(Object.entries(MEASURES).filter(([key]) => Object.keys(body[key] || {}).length).map(([key, [n, unit]]) => {
+      const points = Object.entries(body[key]).map(([d, y]) => ({ x: parseDay(d), y, note: long(parseDay(d)) })).sort((a, b) => a.x - b.x);
+      return { n, unit: () => unit, points, note: points.length > 1 ? `Спочатку ${num(points[0].y)}` : points[0].note };
     }));
     return this.charts.map((c, i) => {
-      if (!c.points) return `<div class="tr"><p>${c.n}</p><p class="mute">${c.none}</p></div>`;
       const v = c.points.map((p) => p.y), lo = Math.min(...v), hi = max(v), from = c.points[0].x, to = c.points.at(-1).x;
       for (const p of c.points) {
         p.X = +(4 + ((p.x - from) / Math.max(1, to - from)) * 232).toFixed(1);
         p.Y = +(hi === lo ? 32 : 59 - ((p.y - lo) / (hi - lo)) * 54).toFixed(1);
       }
-      return `<div class="tr"><p>${c.n}</p><p><b></b> <span class="mute">${c.unit}</span></p>${v.length > 1 ? `<svg data-i="${i}" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="${c.n}: спочатку ${num(v[0])}, тепер ${num(v.at(-1))}"><path d="M${c.points.map((p) => `${p.X} ${p.Y}`).join('L')}"/><path class="dot"/></svg>` : ''}<p class="mute"></p></div>`;
+      return `<div class="tr"><p>${c.n}</p><p><b></b> <span class="mute"></span></p>${v.length > 1 ? `<svg data-i="${i}" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="${c.n}: спочатку ${num(v[0])}, тепер ${num(v.at(-1))}"><path d="M${c.points.map((p) => `${p.X} ${p.Y}`).join('L')}"/><path class="dot"/></svg>` : ''}<p class="mute"></p></div>`;
     }).join('');
   }
   /** Shows one point of a chart in words, the last one when none is pointed at. */
   read(i, point) {
-    const c = this.charts[i], el = this.$$('.tr')[i], p = point || c.points?.at(-1);
-    if (!p) return;
+    const c = this.charts[i], el = this.$$('.tr')[i], p = point || c.points.at(-1);
     el.querySelector('b').textContent = num(p.y);
+    el.querySelector('span').textContent = c.unit(p.y);
     el.querySelector('p:last-child').innerHTML = point ? p.note : c.note;
     el.querySelector('.dot')?.setAttribute('d', `M${p.X} ${p.Y}h.01`);
   }
