@@ -51,13 +51,16 @@ Home Assistant.
    [![Add the integration via My Home Assistant][config-flow-image]][config-flow-url]
 
    Or by hand: **Settings → Devices & services → Add integration → Strength Log**. There is nothing to fill in.
-2. Check that Home Assistant has an external **https** address: **Settings → System → Network**. Without it the page
-   shows a message instead of the QR code.
+2. Check that Home Assistant has an external **https** address: **Settings → System → Network**. Without it
+   there is a message instead of the QR code.
 3. Open **Сила** in the sidebar. While there are no workouts, the page shows a QR code. Point the iPhone camera at it
    and tap the link: the app opens and remembers the address.
 
-If the page is open on the phone itself, tap «Підключити цей телефон» under the code instead. To connect another phone
-later, use **Підключити телефон** at the bottom of the page.
+If the page is open on the phone itself, tap «Підключити цей телефон» under the code instead.
+
+Once there are workouts, the page no longer shows the code. To connect another phone, open **Settings → Devices &
+services → Strength Log** on another screen and click the gear: the same QR code is there. The button under
+it checks whether a report has come since the window was opened.
 
 ## The report
 
@@ -190,7 +193,8 @@ sender should keep a workout and send it again until its id is in the reply.
 - The page and its data are for admins only.
 - **The webhook address is a secret.** It works from the internet without a login, so whoever has it can add, change
   and delete workouts. Do not show the QR code or the link to anyone.
-- To get a new address, remove the integration and add it again, then connect the phone again. The workouts stay.
+- To get a new address, remove the integration and add it again, then connect the phone again with the QR code
+  in the settings of the integration. The workouts stay.
 - When a report is rejected, the log names the place of the mistake, not the values.
 - To delete the workouts too, remove the integration, stop Home Assistant and delete `.storage/strength_log`.
 

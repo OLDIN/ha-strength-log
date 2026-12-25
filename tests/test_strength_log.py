@@ -151,6 +151,39 @@ async def test_no_pairing_without_https(hass, entry, hass_ws_client) -> None:
     assert (await ws.receive_json())["error"]["code"] == "no_https_url"
 
 
+async def test_settings_show_the_same_code_until_the_phone_reports(
+    hass, entry, hass_ws_client, hass_client_no_auth, month
+) -> None:
+    client = await hass_client_no_auth()
+    await send(client, month)  # an earlier report does not count
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "strength_log/pair"})
+    link = (await ws.receive_json())["result"]["link"]
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "init")
+    [(field, code)] = form["data_schema"].schema.items()
+    assert field == "qr"
+    assert code.config["data"] == link
+
+    again = await hass.config_entries.options.async_configure(form["flow_id"], {})
+    assert (again["type"], again["errors"]) == (FlowResultType.FORM, {"base": "no_report"})
+
+    await send(client, month)  # the app sends everything as soon as it is connected
+    # The field gives its value, the secret link, back to the flow
+    done = await hass.config_entries.options.async_configure(form["flow_id"], {"qr": None})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {}
+    assert entry.data == {"webhook_id": WEBHOOK_ID}
+
+
+async def test_settings_explain_that_the_phone_needs_https(hass, entry) -> None:
+    hass.config.external_url = None
+    hass.config.internal_url = "http://homeassistant.local:8123"
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "no_https_url")
+
+
 @pytest.mark.parametrize("command", ["subscribe", "pair"])
 async def test_only_admins(hass, entry, hass_ws_client, hass_read_only_access_token, command) -> None:
     ws = await hass_ws_client(hass, hass_read_only_access_token)

@@ -173,12 +173,12 @@ h2{font-size:21px;font-weight:500;line-height:1.2;margin:0}h3{font-size:16px;fon
 .row b{text-align:right}.row small{font-size:14px;color:var(--mute);text-align:right}.bar{position:relative;height:10px;border-radius:5px;background:var(--dim)}.bar i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--s1);transition:width .25s}.bar::after{content:"";position:absolute;inset:-6px auto -6px var(--goal);width:2px;background:var(--mute)}
 .goal{padding-block:0;font-size:12.5px;color:var(--mute)}.goal span{grid-column:2;position:relative;height:18px}.goal i{position:absolute;left:var(--goal);transform:translateX(-50%);font-style:normal;white-space:nowrap}.goal span+span{grid-column:4;text-align:right}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 34px;margin-top:16px}.tr b{font-size:30px;line-height:1.1}.tr svg{display:block;width:100%;height:64px;overflow:visible;touch-action:pan-y}.tr path{fill:none;stroke:var(--s1);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.tr .dot{stroke-width:9}.tr p+p,.tr svg+p{font-size:13.5px}
-.link{color:var(--s1);padding:6px 0}.qr{max-width:362px}.qr svg{display:block;width:min(260px,100%);height:auto;margin:14px auto;border-radius:8px}.go{display:block;text-align:center;background:var(--s1);color:#fff;border-radius:10px;padding:12px;text-decoration:none;font-weight:500}
+.qr{max-width:362px}.qr svg{display:block;width:min(260px,100%);height:auto;margin:14px auto;border-radius:8px}.go{display:block;text-align:center;background:var(--s1);color:#fff;border-radius:10px;padding:12px;text-decoration:none;font-weight:500}
 .alone{width:calc(100% - 28px);max-width:460px;margin:18px auto}.alone p{margin-top:4px}.alone .qr{margin:0 auto}
 @container side (min-width:500px){.duo:not(:has([hidden])){grid-template-columns:1.35fr 1fr}.exs{column-gap:20px}}
 @container side (min-width:640px){.duo:not(:has([hidden])){grid-template-columns:1.7fr 1fr}.exs{column-gap:40px}}
 @container page (min-width:640px){.lay{padding:20px 24px 48px}.day{font-size:12.5px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container page (min-width:1060px){.lay{grid-template-columns:370px 1fr;gap:26px 44px;padding:22px 32px 56px}.strip,.trends,.foot{grid-column:1/-1}.here{display:none}.bodies svg{max-height:585px}.muscle{min-height:46px;align-content:start}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container page (min-width:1060px){.lay{grid-template-columns:370px 1fr;gap:26px 44px;padding:22px 32px 56px}.strip,.trends{grid-column:1/-1}.here{display:none}.bodies svg{max-height:585px}.muscle{min-height:46px;align-content:start}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @container page (min-width:1150px){.lay{grid-template-columns:minmax(440px,5fr) 7fr}}
 @media (hover:hover){.m:not([aria-pressed=true]):hover path{stroke:var(--mute);stroke-width:3}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`;
@@ -192,8 +192,7 @@ const page = () => `<div class="lay"><div class="strip" role="group" aria-label=
 <div class="side"><div class="duo"><section class="card now" aria-live="polite"></section><section class="card next"></section></div>
 <section class="week"><h3>Підходів за 7 днів</h3><div class="goal"><span><i>для росту ${GROWTH}</i></span><span>востаннє</span></div>${Object.entries(GROUPS)
   .map(([m, n]) => `<button class="row" data-m="${m}"><span>${n}</span><span class="bar"><i></i></span><b></b><small></small></button>`).join('')}<div class="here" hidden></div></section></div>
-<section class="trends"><h2>Прогрес</h2><div class="grid"></div></section>
-<section class="foot"><button class="link" data-pair aria-expanded="false">Підключити телефон</button><div class="qr" hidden></div></section></div>`;
+<section class="trends"><h2>Прогрес</h2><div class="grid"></div></section></div>`;
 
 export class StrengthLogPanel extends HTMLElement {
   constructor() {
@@ -269,7 +268,7 @@ export class StrengthLogPanel extends HTMLElement {
   }
 
   onClick(e) {
-    const t = e.target.closest('[data-d],[data-m],[data-more],[data-pair]');
+    const t = e.target.closest('[data-d],[data-m],[data-more]');
     if (!t) return;
     const d = t.dataset;
     if (d.d) this.pick(+d.d, !t.matches('.day'));
@@ -282,12 +281,6 @@ export class StrengthLogPanel extends HTMLElement {
       strip.scrollLeft = strip.scrollWidth - right;
       this.paint();
       this.$(`.day[data-d="${first - 1}"]`)?.focus({ preventScroll: true });
-    }
-    if (d.pair != null) {
-      const box = this.$('.foot .qr');
-      box.hidden = !box.hidden;
-      t.setAttribute('aria-expanded', !box.hidden);
-      if (!box.hidden) this.qr();
     }
   }
   onKey(e) {
