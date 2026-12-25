@@ -150,6 +150,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
   | `kneeRaise` | `knees`, `chest`, `straight` |
   | `pushUp` | `knees`, `regular`, `feetUp` |
   | `squat` | `chair`, `regular`, `split` |
+  | `bridge` | `bothLegs`, `oneLeg` |
 
 - Unknown fields inside a workout, an exercise, `coming`, `next` and `program` are stored as they are. Unknown fields
   at the top level are dropped.

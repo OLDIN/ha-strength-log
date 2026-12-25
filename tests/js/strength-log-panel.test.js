@@ -393,6 +393,18 @@ describe('strength-log-panel', () => {
     expect(words(row('glutes'))).toBe('Сідниці 4 цього дня');
   });
 
+  it('names the bridge, on two legs or one, and shows the back of the thighs as worked', () => {
+    const { card, chart, words, $, row } = open(log([
+      workout('2026-03-19', [exercise('bridge', [20, 20, 20], { variant: 'bothLegs' })]),
+      workout(TODAY, [exercise('pushUp', [9]), exercise('squat', [15]), exercise('bridge', [12, 10, 10], { variant: 'oneLeg' })]),
+    ]));
+    expect($('.now h2').textContent).toBe('Груди і ноги');
+    expect(card()).toContain('Сідничний місток');
+    expect(card()).toContain('на одній нозі');
+    expect(words(chart('Сідничний місток'))).toBe('Сідничний місток 32 за тренування На одній нозі, найкращий підхід 12');
+    expect(words(row('glutes'))).toBe('Сідниці 7 сьогодні');
+  });
+
   it('says what to do instead of a plan that is out of date', () => {
     const data = log([workout(TODAY, [5, 4])], { coming: COMING, next: NEXT });
     vi.setSystemTime(noon('2026-04-03'));
