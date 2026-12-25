@@ -47,7 +47,10 @@ const PLACES = { elbow: 'лікоть', shoulder: 'плече', knee: 'колі�
 const COOL = 7; // days until a muscle is shown as cold
 const WORKS = 0.6; // from this share on a set counts for the muscle
 const GROWTH = 10; // sets in 7 days: an orientation, not a goal
-const VALID = 14; // days after the last workout until `coming` is out of date
+const BREAK = 8; // days without training after which the phone makes the next workout of each group light
+const LIGHT = ', легкий день після перерви';
+// Extra work at the end of a day: alone it is no training, and a light day goes without it
+const EXTRA = new Set(['hang', 'plank', 'bridge', 'facePull', 'bandHinge']);
 const PAST = 90; // days on the strip at once; «Раніше» adds as many
 const FEWEST = 21; // days on the strip, so that they are not stretched in the first weeks
 const HEAT = {
@@ -81,6 +84,7 @@ const title = (exercises) => {
   return rest.length ? `${[first, ...rest.slice(0, -1).map(low)].join(', ')} і ${low(rest.at(-1))}` : first;
 };
 
+const did = (w, name) => w.exercises.some((e) => e.name === name && max(e.sets) > 0);
 const share = (m, e) => own(MUSCLES[m].by, e.name) || 0;
 /** What was really done of a workout. */
 const real = (w) => { const done = w.exercises.filter((e) => max(e.sets) > 0); return done.length ? done : w.exercises; };
@@ -107,11 +111,20 @@ export class Model {
     // An app older than `coming` sends only `next`, the day of the next pull-ups
     const { coming, next } = data;
     const plans = coming || (next ? [{ date: next.date, exercises: [{ ...next, name: next.exercise || 'pullUp' }] }] : []);
-    this.stale = plans.length > 0 && today > (coming ? this.last + VALID : parseDay(next.validUntil));
+    this.stale = !coming && plans.length > 0 && today > parseDay(next.validUntil);
     // `date` is the first day the workout may be done. When the nearest one is late, it is shown on today; the ones
     // after it move too, and only the phone knows where to, so they have no day until the next report.
     const late = plans.length > 0 && parseDay(plans[0].date) < today;
     this.plans = this.stale ? [] : plans.map((p, i) => (i ? { ...p, day: late ? null : parseDay(p.date) } : { ...p, late, day: Math.max(today, parseDay(p.date)) }));
+    // A plan from before a break is too much for the first day after it. How much less it will be, only the phone knows:
+    // once it is opened during the break, it sends a new plan, and that one is shown as it is.
+    const trained = this.list.findLast((w) => w.exercises.some((e) => !EXTRA.has(e.name) && did(w, e.name)))?.day;
+    if (coming && plans.length && today - trained >= BREAK && parseDay(plans[0].date) - trained < BREAK) this.plans = this.plans.map((p) => this.light(p));
+  }
+  /** The plan without its numbers and without what the phone leaves out on the first day after a break. */
+  light(p) {
+    const known = p.exercises.filter((e) => !EXTRA.has(e.name) && this.list.some((w) => did(w, e.name)));
+    return known.length ? { ...p, light: true, exercises: known.map(({ sets, text, variant, ...e }) => e) } : p;
   }
   /** Exercises of a workout that load the muscle. */
   work(m, w, least = 0) {
@@ -348,7 +361,7 @@ export class StrengthLogPanel extends HTMLElement {
     const block = (list, sub, facts, plan) =>
       `<h2>${title(list)}</h2><p class="mute">${full(day)}${sub}</p>${this.exercises(list, plan)}${facts.length ? `<div class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</div>` : ''}`;
     if (done.length) return done.map((w) => block(real(w), several ? ` о ${clock(w)}` : '', this.facts(w))).join('');
-    return model.plans.filter((p) => p.day === day).map((p) => block(p.exercises, ', за планом', this.hints(p), true)).join('')
+    return model.plans.filter((p) => p.day === day).map((p) => block(p.exercises, p.light ? LIGHT : ', за планом', this.hints(p), true)).join('')
       || `<h2>Відпочинок</h2><p class="mute">${full(day)}</p>`;
   }
   facts(w) {
@@ -364,11 +377,13 @@ export class StrengthLogPanel extends HTMLElement {
     ].filter(Boolean);
   }
   /** Rest and the reasons of a plan. */
-  hints({ exercises }) {
+  hints({ exercises, light }) {
     const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const rests = exercises.filter((e) => e.rest), one = new Set(rests.map((e) => e.rest)).size === 1;
+    const shared = exercises.every((e) => reasoned(e) && e.text === exercises[0].text); // said once for all of them
     return [
-      ...exercises.filter(reasoned).map((e) => (exercises.length > 1 ? `${label(e)}: ${low(esc(e.text))}` : esc(e.text))),
+      light && 'Скільки робити, покаже додаток',
+      ...(shared ? [esc(exercises[0].text)] : exercises.filter(reasoned).map((e) => `${label(e)}: ${low(esc(e.text))}`)),
       rests.length && `Відпочинок між підходами${one ? ` ${clock(rests[0].rest)}` : `: ${rests.map((e) => `${low(label(e))} ${clock(e.rest)}`).join(', ')}`}`,
     ].filter(Boolean);
   }
@@ -378,7 +393,7 @@ export class StrengthLogPanel extends HTMLElement {
     const when = (p) => (p.day == null ? 'Потім' : p.late ? 'Можна сьогодні' : p.day === today ? 'Сьогодні' : p.day === today + 1 ? `Завтра, ${long(p.day)}` : full(p.day));
     return plans.length ? `<h3>Далі</h3>${plans.slice(0, 2).map((p, i) => {
       const tag = p.day == null ? 'div' : 'button';
-      return `<${tag} class="plan"${p.day == null ? '' : ` data-d="${p.day}"`}><b>${title(p.exercises)}</b><span class="mute">${when(p)}</span>${p.exercises
+      return `<${tag} class="plan"${p.day == null ? '' : ` data-d="${p.day}"`}><b>${title(p.exercises)}</b><span class="mute">${when(p)}${p.light ? LIGHT : ''}</span>${p.exercises
         .map((e) => `<span>${label(e)}${e.sets ? `: ${counts(e)}` : ''}</span>`).join('')}${i ? '' : this.hints(p).map((h) => `<small class="mute">${h}</small>`).join('')}</${tag}>`;
     }).join('')}` : '';
   }

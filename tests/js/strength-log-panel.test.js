@@ -116,12 +116,69 @@ describe('Model', () => {
     expect(plans.slice(1).map((p) => p.day)).toEqual([null, null]);
   });
 
-  it('keeps `coming` for 14 days after the last workout and `next` until validUntil', () => {
-    expect(planned('2026-04-03', { coming: COMING }).stale).toBe(false);
-    expect(planned('2026-04-04', { coming: COMING })).toMatchObject({ stale: true, plans: [] });
+  it('keeps `next` until validUntil, and `coming` for as long as it takes', () => {
+    expect(planned('2026-04-04', { coming: COMING }).stale).toBe(false);
     expect(planned('2026-04-03', { next: NEXT }).stale).toBe(false);
     expect(planned('2026-04-04', { next: NEXT })).toMatchObject({ stale: true, plans: [] });
     expect(planned('2026-04-04', {}).stale).toBe(false);
+  });
+});
+
+/** The last workouts of both groups, and the plan the phone made right after them. */
+const both = (extra = {}) => log([
+  workout('2026-03-19', [exercise('pushUp', [12, 10], { variant: 'knees' }), exercise('squat', [15, 15]), exercise('plank', [30], { unit: 's' })]),
+  workout(TODAY, [exercise('pullUp', [5, 4]), exercise('kneeRaise', [9, 8]), exercise('bridge', [10])]),
+], { coming: [
+  { date: '2026-03-23', exercises: [{ name: 'pushUp', variant: 'regular', sets: [13, 11], rest: 120, text: 'One rep more' }, { name: 'squat', sets: [16, 16], rest: 120 }, { name: 'plank', sets: [35], unit: 's' }] },
+  { date: '2026-03-24', exercises: [{ name: 'pullUp', sets: [6, 4], rest: 180 }, { name: 'kneeRaise', sets: [10, 9], rest: 90 }, { name: 'hang', sets: [], unit: 's' }] },
+  { date: '2026-03-26', exercises: [{ name: 'pushUp' }, { name: 'squat' }, { name: 'plank', unit: 's' }] },
+], ...extra });
+const on = (day, data = both()) => new Model(data, dayNumber(day), ZONE);
+/** What the phone sends when it is opened during the break: it knows about it. */
+const FRESH = [
+  { date: '2026-03-30', exercises: [{ name: 'pushUp', variant: 'knees', sets: [9, 8], rest: 120, text: 'Після перерви: коротко й легко' }, { name: 'squat', sets: [12, 12], rest: 120, text: 'Після перерви: коротко й легко' }] },
+  { date: '2026-03-31', exercises: [{ name: 'pullUp', sets: [4, 3], rest: 180, text: 'Після перерви: коротко й легко' }] },
+];
+
+describe('Model after a break', () => {
+  it('takes the plan as it was sent for seven days without training', () => {
+    expect(on('2026-03-27').plans[0]).toMatchObject({ late: true, exercises: both().coming[0].exercises });
+    expect(on('2026-03-27').plans.some((p) => p.light)).toBe(false);
+  });
+
+  it('knows from the eighth day that the workout will be light, but not how light', () => {
+    for (const day of ['2026-03-28', '2026-04-20']) {
+      const { plans, stale } = on(day);
+      expect(stale).toBe(false);
+      expect(plans[0]).toEqual({ date: '2026-03-23', day: dayNumber(day), late: true, light: true, exercises: [{ name: 'pushUp', rest: 120 }, { name: 'squat', rest: 120 }] });
+      expect(plans[1]).toEqual({ date: '2026-03-24', day: null, light: true, exercises: [{ name: 'pullUp', rest: 180 }, { name: 'kneeRaise', rest: 90 }] });
+    }
+  });
+
+  it('leaves out what he has never done, and a group that is all new stays as it was sent', () => {
+    const first = both().workouts[1];
+    first.exercises = [exercise('pullUp', [5, 4]), exercise('kneeRaise', [0])];
+    const { plans } = on('2026-03-28', { ...both(), workouts: [first] });
+    expect(plans[0]).toMatchObject({ exercises: both().coming[0].exercises });
+    expect(plans[0].light).toBeUndefined();
+    expect(plans[1]).toMatchObject({ light: true, exercises: [{ name: 'pullUp' }] });
+  });
+
+  it('believes a plan that was made during the break, however long that lasts', () => {
+    for (const day of ['2026-03-30', '2026-04-20']) {
+      const { plans, stale } = on(day, both({ coming: FRESH }));
+      expect(stale).toBe(false);
+      expect(plans.map((p) => p.exercises)).toEqual(FRESH.map((p) => p.exercises));
+      expect(plans.some((p) => p.light)).toBe(false);
+    }
+  });
+
+  it('does not take small work for training', () => {
+    const data = both();
+    data.workouts.push(workout('2026-03-25', [exercise('bridge', [12]), exercise('facePull', [15]), exercise('hang', [20], { unit: 's' })]), workout('2026-03-26', [exercise('pullUp', [0])]));
+    expect(on('2026-03-28', data).plans[0].light).toBe(true);
+    data.workouts.push(workout('2026-03-27', [exercise('pullUp', [4])]));
+    expect(on('2026-03-28', data).plans[0].light).toBeUndefined();
   });
 });
 
@@ -213,7 +270,7 @@ describe('strength-log-panel', () => {
       $('.next [data-d]').click();
       expect(card().match(/скільки зможеш/g)).toHaveLength(2);
       send(log([workout(TODAY, [5])], { coming: [{ date: '2026-03-21', exercises: plan('Була перерва, тому знову скільки зможеш') }] }));
-      expect(next()).toContain('Віджимання: була перерва'); // a real reason stays
+      expect(next()).toContain('скільки зможеш Була перерва, тому знову скільки зможеш Відпочинок'); // a real reason stays, once for all
     });
 
     it('names both groups of a day on the strip', () => {
@@ -491,18 +548,32 @@ describe('strength-log-panel', () => {
     expect(words(row('abs'))).toBe('Прес 2 19 бер');
   });
 
-  it('says what to do instead of a plan that is out of date', () => {
-    const data = log([workout(TODAY, [5, 4])], { coming: COMING, next: NEXT });
+  it('says after a break that the day is light, and no numbers it does not know', () => {
+    vi.setSystemTime(noon('2026-04-10'));
+    const { next, card, day, $, send } = open(both());
+    expect(next()).toBe('Далі Груди і ноги Можна сьогодні, легкий день після перерви Віджимання Присідання Скільки робити, покаже додаток Відпочинок між підходами 2:00 Спина і прес Потім, легкий день після перерви Підтягування Підйом колін');
+    expect(day('2026-04-10').querySelectorAll('.bars.plan i')).toHaveLength(6);
+    $('.next [data-d]').click();
+    expect(card()).toContain('10 квітня, легкий день після перерви');
+    expect(day('2026-04-10').getAttribute('aria-label')).toBe('Пʼятниця, 10 квітня, груди і ноги, за планом');
+    expect(card()).not.toMatch(/13|16|One rep more/);
+
+    // The phone was opened during the break: now the numbers are known, and one reason for all is said once.
+    send(both({ coming: FRESH }));
+    expect(next()).toBe('Далі Груди і ноги Можна сьогодні Віджимання: 9, 8 Присідання: 12, 12 Після перерви: коротко й легко Відпочинок між підходами 2:00 Спина Потім Підтягування: 4, 3');
+  });
+
+  it('says what to do instead of a plan of an old app that is out of date', () => {
+    const data = log([workout(TODAY, [5, 4])], { next: NEXT });
     vi.setSystemTime(noon('2026-04-03'));
     const { next, send, day } = open(data);
     expect(next()).toContain('Можна сьогодні');
-    expect(next()).toContain('Потім');
     expect(day('2026-04-03').querySelectorAll('.bars.plan i').length).toBeGreaterThan(0);
 
     vi.setSystemTime(noon('2026-04-04'));
     send(data);
     expect(next()).toContain('Перевірка максимуму');
-    expect(next()).not.toContain('Віджимання');
+    expect(next()).not.toContain('Підтягування');
     expect(day('2026-04-04').querySelectorAll('.bars i')).toHaveLength(0);
   });
 
