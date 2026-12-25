@@ -3,11 +3,29 @@
     "step": {
       "user": {
         "title": "Strength Log",
-        "description": "Adds a page with your workouts to the sidebar. Open it afterwards to connect the phone."
+        "description": "Adds a page with your workouts to the sidebar. Open it afterwards to connect the phone. If it already shows workouts, the QR code is in the settings of this integration."
       }
     },
     "abort": {
       "single_instance_allowed": "Already added."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Connect a phone",
+        "description": "Open this window on another screen, such as a computer, point the iPhone camera at the code and tap the link that appears. The code holds a secret address: do not show it to anyone.",
+        "data": {
+          "qr": "QR code"
+        },
+        "submit": "Check"
+      }
+    },
+    "error": {
+      "no_report": "Nothing has come from the phone since this window was opened. Confirm the connection in the app and check again."
+    },
+    "abort": {
+      "no_https_url": "The phone needs an external https address. Set it in Settings → System → Network."
     }
   }
 }

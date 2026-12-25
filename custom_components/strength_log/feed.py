@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pyqrcode
 import voluptuous as vol
 from homeassistant.components import webhook, websocket_api
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.network import NoURLAvailableError
@@ -37,15 +38,21 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 async def ws_pair(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The link that connects a phone, and the same as a QR code."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    try:
-        url = webhook.async_generate_url(hass, entries[0].data[CONF_WEBHOOK_ID]) if entries else ""
-    except NoURLAvailableError:
-        url = ""
-    if not url.startswith("https://"):
+    link = pair_link(hass, entries[0]) if entries else None
+    if link is None:
         connection.send_error(msg["id"], "no_https_url", "Home Assistant has no external https address")
         return
-    link = APP_LINK.format(url=quote(url, safe=""))
-    connection.send_result(msg["id"], {"link": link, "url": url, "qr": await hass.async_add_executor_job(_qr, link)})
+    connection.send_result(msg["id"], {"link": link, "qr": await hass.async_add_executor_job(_qr, link)})
+
+
+@callback
+def pair_link(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """The link that opens the app with the secret address, or None without an external https address."""
+    try:
+        url = webhook.async_generate_url(hass, entry.data[CONF_WEBHOOK_ID])
+    except NoURLAvailableError:
+        return None
+    return APP_LINK.format(url=quote(url, safe="")) if url.startswith("https://") else None
 
 
 def _qr(text: str) -> str:

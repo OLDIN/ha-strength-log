@@ -579,17 +579,12 @@ describe('strength-log-panel', () => {
     expect($('.qr').textContent).toContain('зовнішня https-адреса');
   });
 
-  it('asks for the QR code only on request when there are workouts', async () => {
+  it('leaves connecting another phone to the settings when there are workouts', async () => {
     const { callWS, $ } = open(log([workout(TODAY, [5])]));
     await settle();
     expect(callWS).not.toHaveBeenCalled();
-    $('[data-pair]').click();
-    await settle();
-    expect(callWS).toHaveBeenCalledTimes(1);
-    expect($('.foot .qr').hidden).toBe(false);
-    expect($('.foot #code')).not.toBeNull();
-    $('[data-pair]').click();
-    expect($('.foot .qr').hidden).toBe(true);
+    expect($('.qr')).toBeNull();
+    expect($('main').textContent).not.toMatch(/телефон/i);
   });
 
   it('escapes HTML in everything the phone sends', () => {
