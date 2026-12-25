@@ -368,10 +368,10 @@ describe('strength-log-panel', () => {
   });
 
   it('shows an exercise it does not know under the name it came with', () => {
-    const { $, card, chart, words, $$ } = open(log([workout(TODAY, [exercise('plank', [40], { variant: 'side' })])]));
-    expect($('.now h2').textContent).toBe('plank');
+    const { $, card, chart, words, $$ } = open(log([workout(TODAY, [exercise('lunge', [40], { variant: 'side' })])]));
+    expect($('.now h2').textContent).toBe('lunge');
     expect(card()).toContain('side');
-    expect(words(chart('plank'))).toBe('plank 40 за тренування Side, найкращий підхід 40');
+    expect(words(chart('lunge'))).toBe('lunge 40 за тренування Side, найкращий підхід 40');
     expect($$('.row b').map((b) => b.textContent)).toEqual(Array(8).fill('0'));
     expect($('.next').hidden).toBe(true);
   });
@@ -403,6 +403,30 @@ describe('strength-log-panel', () => {
     expect(card()).toContain('на одній нозі');
     expect(words(chart('Сідничний місток'))).toBe('Сідничний місток 32 за тренування На одній нозі, найкращий підхід 12');
     expect(words(row('glutes'))).toBe('Сідниці 7 сьогодні');
+  });
+
+  it('shows a hang and a plank in seconds: five of them are one brick', () => {
+    const hang = (sets, plan = sets) => exercise('hang', sets, { unit: 's', plan });
+    const { $, card, chart, words, day, row, next } = open(log([
+      workout('2026-03-18', [exercise('pullUp', [5]), hang([32, 20], [])]),
+      workout('2026-03-19', [exercise('pushUp', [9]), exercise('squat', [15]), exercise('plank', [40, 40], { unit: 's' })]),
+      workout(TODAY, [exercise('pullUp', [5]), exercise('kneeRaise', [8]), hang([35, 23], [35, 30])]),
+    ], { coming: [{ date: '2026-03-21', exercises: [{ name: 'plank', unit: 's', sets: [45, 40], rest: 90 }] }] }));
+    // Both are small, they do not name the day.
+    expect($('.now h2').textContent).toBe('Спина і прес');
+    expect(card()).toContain('35, 23 с');
+    expect(card()).toContain('Вис: рекорд, 35 с, до плану забракло 7 с');
+    const cols = [...document.querySelectorAll('strength-log-panel')][0].shadowRoot.querySelectorAll('.now .exs>div:nth-child(3) .cols div');
+    expect([...cols].map((c) => [c.querySelectorAll('i:not(.miss)').length, c.querySelectorAll('.miss').length])).toEqual([[7, 0], [4, 2]]);
+    expect(words(chart('Вис'))).toBe('Вис 58 с за тренування Спочатку 52, найкращий підхід 35 с');
+    expect(next()).toContain('Планка: 45, 40 с');
+    // Seconds are not reps: 40 of them are no higher on the strip than eight reps.
+    const height = (d, i) => parseFloat(day(d).querySelectorAll('.bars i')[i].style.height);
+    expect(height('2026-03-19', 2)).toBeCloseTo(height(TODAY, 1));
+    day('2026-03-19').click();
+    expect($('.now h2').textContent).toBe('Груди і ноги');
+    expect(card()).toContain('Планка');
+    expect(words(row('abs'))).toBe('Прес 2 цього дня');
   });
 
   it('says what to do instead of a plan that is out of date', () => {
