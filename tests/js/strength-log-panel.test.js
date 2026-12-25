@@ -376,6 +376,23 @@ describe('strength-log-panel', () => {
     expect($('.next').hidden).toBe(true);
   });
 
+  it('names the exercises with a band and which band it was, each group of a day once', () => {
+    const pull = exercise('facePull', [15, 14, 12], { variant: 'light' }), hinge = exercise('bandHinge', [12, 12, 11], { variant: 'heavy' });
+    const { $, card, chart, words, day, row } = open(log([
+      workout('2026-03-19', [exercise('pushUp', [9]), exercise('squat', [15]), hinge]),
+      workout(TODAY, [exercise('pullUp', [5]), exercise('kneeRaise', [8]), pull]),
+    ]));
+    expect($('.now h2').textContent).toBe('Спина і прес');
+    expect(card()).toContain('Тяга до обличчя');
+    expect(card()).toContain('легка резинка');
+    expect(words(chart('Нахили з резинкою'))).toBe('Нахили з резинкою 35 за тренування Важка резинка, найкращий підхід 12');
+    expect(words(row('delts'))).toBe('Плечі 4 сьогодні');
+    day('2026-03-19').click();
+    expect($('.now h2').textContent).toBe('Груди і ноги');
+    expect(card()).toContain('важка резинка');
+    expect(words(row('glutes'))).toBe('Сідниці 4 цього дня');
+  });
+
   it('says what to do instead of a plan that is out of date', () => {
     const data = log([workout(TODAY, [5, 4])], { coming: COMING, next: NEXT });
     vi.setSystemTime(noon('2026-04-03'));
