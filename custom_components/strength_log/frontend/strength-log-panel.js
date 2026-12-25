@@ -1,7 +1,7 @@
 // The «Сила» page. Shows what the phone sent; the program and its decisions live in the phone app.
 // Body shapes: react-native-body-highlighter, MIT, Copyright (c) 2022 ELABBASSI Hicham (body-shapes-LICENSE.txt)
 
-// n: the exercise, d: what a workout with it is called, v: its variants
+// n: the exercise, d: what a workout with it is called, v: its variants, small: does not name a workout with others in it
 const BANDS = { light: 'легка резинка', medium: 'середня резинка', heavy: 'важка резинка' };
 const EXERCISES = {
   pullUp: { n: 'Підтягування', d: 'Спина' },
@@ -11,6 +11,8 @@ const EXERCISES = {
   bridge: { n: 'Сідничний місток', d: 'Ноги', v: { bothLegs: 'на двох ногах', oneLeg: 'на одній нозі' } },
   facePull: { n: 'Тяга до обличчя', d: 'Спина', v: BANDS },
   bandHinge: { n: 'Нахили з резинкою', d: 'Ноги', v: BANDS },
+  hang: { n: 'Вис', d: 'Хват', small: true },
+  plank: { n: 'Планка', d: 'Прес', small: true },
 };
 // Share of work, the main muscle = 1.
 // Pull-up: mean EMG from Youdas 2010 (PMID 21068680); the forearms were not measured, 0.5 is an estimate: they hold the bar.
@@ -19,19 +21,19 @@ const EXERCISES = {
 // back part was measured there, the front part does the work), abs, oblique.
 // Squat: all estimates, no measurement without a weight was found. The order of thighs and glutes is that of the
 // single-leg exercises in PMID 32236133.
-// With a band and the bridge: all estimates.
+// With a band, the bridge, the hang and the plank: all estimates.
 const MUSCLES = {
-  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, kneeRaise: 0.4 } },
+  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, kneeRaise: 0.4, hang: 0.3 } },
   biceps: { n: 'Біцепси', by: { pullUp: 0.71, facePull: 0.4 } },
   cuff: { n: 'Підостьові м’язи', by: { facePull: 0.7, pullUp: 0.61 } },
-  forearm: { n: 'Передпліччя', by: { pullUp: 0.5, facePull: 0.3 } },
+  forearm: { n: 'Передпліччя', by: { hang: 1, pullUp: 0.5, facePull: 0.3 } },
   trap: { n: 'Трапеція', by: { facePull: 1, pullUp: 0.41 } },
   chest: { n: 'Груди', by: { pushUp: 1, pullUp: 0.41 } },
   erector: { n: 'Розгиначі спини', by: { bandHinge: 0.7, bridge: 0.4, pullUp: 0.33, squat: 0.3 } },
-  oblique: { n: 'Косі м’язи живота', by: { kneeRaise: 0.7, pushUp: 0.3, pullUp: 0.27 } },
-  abs: { n: 'Прес', by: { kneeRaise: 1, pushUp: 0.3 } },
-  quads: { n: 'Квадрицепси', by: { squat: 1 } },
-  delts: { n: 'Дельти', by: { facePull: 0.8, pushUp: 0.6 } },
+  oblique: { n: 'Косі м’язи живота', by: { kneeRaise: 0.7, plank: 0.7, pushUp: 0.3, pullUp: 0.27 } },
+  abs: { n: 'Прес', by: { kneeRaise: 1, plank: 1, pushUp: 0.3 } },
+  quads: { n: 'Квадрицепси', by: { squat: 1, plank: 0.3 } },
+  delts: { n: 'Дельти', by: { facePull: 0.8, pushUp: 0.6, plank: 0.3 } },
   triceps: { n: 'Трицепси', by: { pushUp: 0.9 } },
   glutes: { n: 'Сідниці', by: { bandHinge: 0.8, bridge: 0.8, squat: 0.6 } },
   hams: { n: 'Задня поверхня стегна', by: { bandHinge: 1, bridge: 1, squat: 0.3 } },
@@ -65,11 +67,16 @@ const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 // These four return HTML: what the page does not know is shown as it came, escaped
 const label = (e) => own(EXERCISES, e.name)?.n ?? esc(e.name);
 const variant = (e) => (e.variant ? own(own(EXERCISES, e.name)?.v, e.variant) ?? esc(e.variant) : '');
-const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? esc(e.sets.join(', ')) : 'скільки зможеш');
+// An exercise that is held has seconds in place of reps. One brick is one rep or five seconds
+const held = (e) => e.unit === 's';
+const amount = (e, n) => `${n}${held(e) ? '\u00a0с' : ''}`;
+const brick = (e) => (n) => (held(e) ? Math.round(n / 5) : +n);
+const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? amount(e, esc(e.sets.join(', '))) : 'скільки зможеш');
 // What the app writes when it has no other reason for a plan without counts only repeats `counts`
 const reasoned = (e) => e.text && !(e.sets?.length === 0 && e.text === 'Перший підхід: скільки зможеш');
 const title = (exercises) => {
-  const [first, ...rest] = new Set(exercises.map((e) => own(EXERCISES, e.name)?.d ?? esc(e.name)));
+  const main = exercises.filter((e) => !own(EXERCISES, e.name)?.small);
+  const [first, ...rest] = new Set((main.length ? main : exercises).map((e) => own(EXERCISES, e.name)?.d ?? esc(e.name)));
   return rest.length ? `${[first, ...rest.slice(0, -1).map(low)].join(', ')} і ${low(rest.at(-1))}` : first;
 };
 
@@ -313,7 +320,7 @@ export class StrengthLogPanel extends HTMLElement {
       return { d, done: done.length > 0, exercises: done.length ? done : plans.filter((p) => p.day === d).flatMap((p) => p.exercises) };
     });
     // Unknown counts are three low bars. The tallest bar takes the whole height, but no fewer than 23 reps do.
-    const bars = (e) => (e.sets?.length ? e.sets : [7, 7, 7]);
+    const bars = (e) => (e.sets?.length ? e.sets.map(brick(e)) : [7, 7, 7]);
     const unit = 62 / Math.max(23, max(days.flatMap((x) => x.exercises.flatMap(bars))));
     this.fill('.strip', (start > begin ? '<button class="more" data-more>Раніше</button>' : '') + days.map(({ d, done, exercises: x }) => {
       const month = d === start || fmt(d, { day: 'numeric' }) === '1' ? ` ${fmt(d, { month: 'short' }).replace('.', '')}` : '';
@@ -323,9 +330,9 @@ export class StrengthLogPanel extends HTMLElement {
     if (this.$('.strip')._html !== before) this.moved = true;
   }
 
-  // One column per set, one brick per rep. Filled: done, outlined: still to do or missing from the plan.
+  // One column per set. Filled: done, outlined: still to do or missing from the plan.
   bricks(e, plan, top) {
-    const done = plan ? [] : e.sets, goal = plan ? e.sets || [] : e.test ? [] : e.plan;
+    const done = plan ? [] : e.sets.map(brick(e)), goal = (plan ? e.sets || [] : e.test ? [] : e.plan).map(brick(e));
     const unit = top > 24 ? 216 / top : top > 12 ? 9 : 12, gap = unit > 5 ? 3 : 1;
     const put = (n, c) => (top > 60 && n > 0 ? `<i class="${c}" style="height:${n * unit}px"></i>` : `<i class="${c}"></i>`.repeat(n));
     const cols = Array.from({ length: Math.max(done.length, goal.length) }, (_, i) => {
@@ -335,7 +342,7 @@ export class StrengthLogPanel extends HTMLElement {
     return cols.length ? `<div class="cols" style="--h:${unit - gap}px;--gap:${gap}px" aria-hidden="true">${cols.join('')}</div>` : '';
   }
   exercises(list, plan) {
-    const top = max(list.flatMap((e) => [...(e.sets || []), ...(plan || e.test ? [] : e.plan)]).map(Number)), named = list.some(variant);
+    const top = max(list.flatMap((e) => [...(e.sets || []), ...(plan || e.test ? [] : e.plan)].map(brick(e)))), named = list.some(variant);
     return `<div class="exs">${list.map((e) => `<div>${this.bricks(e, plan, top)}<p>${label(e)}</p><p class="mute">${counts(e)}</p>${named ? `<p class="mute">${variant(e) || '&nbsp;'}</p>` : ''}</div>`).join('')}</div>`;
   }
   card(day) {
@@ -351,7 +358,7 @@ export class StrengthLogPanel extends HTMLElement {
     const { model } = this, hurt = [].concat(w.painAt || []);
     return [
       ...real(w).map((e) => {
-        const news = [e.test && 'перевірка максимуму', model.record(w, e) && `рекорд, ${max(e.sets)} за підхід`, model.short(e) && `до плану забракло ${model.short(e)}`].filter(Boolean);
+        const news = [e.test && 'перевірка максимуму', model.record(w, e) && `рекорд, ${amount(e, max(e.sets))}${held(e) ? '' : ' за підхід'}`, model.short(e) && `до плану забракло ${amount(e, model.short(e))}`].filter(Boolean);
         return news.length && `${label(e)}: ${news.join(', ')}`;
       }),
       w.maxPulse && `Найвищий пульс ${esc(w.maxPulse)}`,
@@ -434,9 +441,9 @@ export class StrengthLogPanel extends HTMLElement {
       if (!last) return { n: label({ name }), none: 'Ще не робив' };
       // Another variant is another exercise: its reps say nothing about this one
       const all = done.filter((x) => same(last)(x.e)), row = name === 'pullUp' && program?.rows[program.next];
-      const points = all.map(({ w, e }) => ({ x: w.at, y: sum(e.sets), note: `${long(w.day)}: ${esc(e.sets.join(', '))}` }));
-      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${max(all.flatMap((x) => x.e.sets))}`, row && `крок\u00a0${program.next + 1}\u00a0з\u00a0${program.rows.length}`];
-      return { n: label({ name }), unit: 'за тренування', points, note: cap(note.filter(Boolean).join(', ')) };
+      const points = all.map(({ w, e }) => ({ x: w.at, y: sum(e.sets), note: `${long(w.day)}: ${counts(e)}` }));
+      const note = [variant(last), all.length > 1 && `спочатку ${points[0].y}`, `найкращий підхід ${amount(last, max(all.flatMap((x) => x.e.sets)))}`, row && `крок\u00a0${program.next + 1}\u00a0з\u00a0${program.rows.length}`];
+      return { n: label({ name }), unit: `${held(last) ? 'с ' : ''}за тренування`, points, note: cap(note.filter(Boolean).join(', ')) };
     }).concat(Object.entries(MEASURES).map(([key, [n, unit]]) => {
       const points = Object.entries(body[key] || {}).map(([d, y]) => ({ x: parseDay(d), y, note: long(parseDay(d)) })).sort((a, b) => a.x - b.x);
       return points.length ? { n, unit, points, note: points.length > 1 ? `Спочатку ${num(points[0].y)}` : points[0].note } : { n, none: 'Запиши в додатку' };

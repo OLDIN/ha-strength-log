@@ -118,6 +118,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 | `…exercises[].test` | yes | `true` for a test of the maximum: missed reps are not counted then |
 | `…exercises[].plan` | yes | planned reps for each set, may be empty |
 | `…exercises[].sets` | yes | done reps for each set, at least one set |
+| `…exercises[].unit` | no | `"s"` when the exercise is held and `plan` and `sets` are seconds; otherwise they are reps |
 | `…exercises[].variant` | no | an easier or harder form of the exercise, up to 64 characters; records and charts compare only the same variant |
 | `workouts[].maxPulse`, `pulseDrop` | no | highest pulse, and how much it fell in a minute of rest: whole numbers or `null` |
 | `workouts[].pain` | no | `true` if something hurt |
@@ -125,7 +126,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 | `deleted` | no | ids of workouts to remove |
 | `coming` | no | the next workouts in order, up to 5; out of date 14 days after the last workout |
 | `coming[].date` | yes | the first day the workout may be done |
-| `coming[].exercises` | yes | at least one, with a `name` and maybe a `variant`, as above |
+| `coming[].exercises` | yes | at least one, with a `name` and maybe a `variant` and a `unit`, as above |
 | `coming[].exercises[].sets` | no | planned reps for each set; empty means "as many as possible", absent means "not known yet" |
 | `coming[].exercises[].rest`, `text` | no | rest between sets in seconds, up to 3600, and why this plan, up to 500 characters |
 | `next` | no | the next workout in the form older apps send; the page uses it only without `coming` |
@@ -141,7 +142,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 
 "Required" for a field inside `coming`, `next` or `program` means: when that object is sent.
 
-- Reps are whole numbers from 0 to 1000. Days are `YYYY-MM-DD`.
+- Reps and seconds are whole numbers from 0 to 1000. Days are `YYYY-MM-DD`.
 - The page has Ukrainian names for these exercises and variants. Others are shown as they came and colour no muscles.
 
   | Exercise | Variants |
@@ -151,6 +152,8 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
   | `pushUp` | `knees`, `regular`, `feetUp` |
   | `squat` | `chair`, `regular`, `split` |
   | `bridge` | `bothLegs`, `oneLeg` |
+  | `facePull`, `bandHinge` | `light`, `medium`, `heavy` |
+  | `hang`, `plank` | |
 
 - Unknown fields inside a workout, an exercise, `coming`, `next` and `program` are stored as they are. Unknown fields
   at the top level are dropped.
