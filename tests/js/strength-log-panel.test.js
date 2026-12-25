@@ -410,15 +410,15 @@ describe('strength-log-panel', () => {
     const { $, card, chart, words, day, row, next } = open(log([
       workout('2026-03-18', [exercise('pullUp', [5]), hang([32, 20], [])]),
       workout('2026-03-19', [exercise('pushUp', [9]), exercise('squat', [15]), exercise('plank', [40, 40], { unit: 's' })]),
-      workout(TODAY, [exercise('pullUp', [5]), exercise('kneeRaise', [8]), hang([35, 20], [35, 30])]),
+      workout(TODAY, [exercise('pullUp', [5]), exercise('kneeRaise', [8]), hang([35, 23], [35, 30])]),
     ], { coming: [{ date: '2026-03-21', exercises: [{ name: 'plank', unit: 's', sets: [45, 40], rest: 90 }] }] }));
     // Both are small, they do not name the day.
     expect($('.now h2').textContent).toBe('Спина і прес');
-    expect(card()).toContain('35, 20 с');
-    expect(card()).toContain('Вис: рекорд, 35 с, до плану забракло 10 с');
+    expect(card()).toContain('35, 23 с');
+    expect(card()).toContain('Вис: рекорд, 35 с, до плану забракло 7 с');
     const cols = [...document.querySelectorAll('strength-log-panel')][0].shadowRoot.querySelectorAll('.now .exs>div:nth-child(3) .cols div');
     expect([...cols].map((c) => [c.querySelectorAll('i:not(.miss)').length, c.querySelectorAll('.miss').length])).toEqual([[7, 0], [4, 2]]);
-    expect(words(chart('Вис'))).toBe('Вис 55 с за тренування Спочатку 52, найкращий підхід 35 с');
+    expect(words(chart('Вис'))).toBe('Вис 58 с за тренування Спочатку 52, найкращий підхід 35 с');
     expect(next()).toContain('Планка: 45, 40 с');
     // Seconds are not reps: 40 of them are no higher on the strip than eight reps.
     const height = (d, i) => parseFloat(day(d).querySelectorAll('.bars i')[i].style.height);

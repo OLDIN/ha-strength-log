@@ -70,7 +70,7 @@ const variant = (e) => (e.variant ? own(own(EXERCISES, e.name)?.v, e.variant) ??
 // An exercise that is held has seconds in place of reps. One brick is one rep or five seconds
 const held = (e) => e.unit === 's';
 const amount = (e, n) => `${n}${held(e) ? '\u00a0с' : ''}`;
-const brick = (e) => (n) => (held(e) ? Math.round(n / 5) : +n);
+const brick = (e) => (n) => (held(e) ? Math.floor(n / 5) : +n);
 const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? amount(e, esc(e.sets.join(', '))) : 'скільки зможеш');
 // What the app writes when it has no other reason for a plan without counts only repeats `counts`
 const reasoned = (e) => e.text && !(e.sets?.length === 0 && e.text === 'Перший підхід: скільки зможеш');
