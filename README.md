@@ -14,14 +14,14 @@ reports in the [format below](#the-report).
 - Adds the page «Сила», for admins only. The page is in Ukrainian and uses the whole width of the screen: one column on
   a phone, two on a wide screen.
   - A strip of days: what was done and, in outline, what is planned. A click on a day shows that day in the rest of the
-    page.
+    page. For a day still to come, the muscles and the sets stay those of today.
   - A drawing of the body: how warm each muscle still is (it cools down in 7 days). A click on a muscle tells which
-    exercises load it and when each was last done.
+    exercises load it and when each was last done; on a phone also right under its row in the table of sets.
   - The workout of the day: every rep, records, reps missing from the plan, pulse, pain. Next to it, the next two
     workouts.
-  - **Підходів за 7 днів**: sets for eight groups of muscles in the last 7 days. The mark at 10 sets is an orientation,
-    not a goal.
-  - **Що змінюється**: reps per workout for every exercise, progress through the program, weight and waist.
+  - **Підходів за 7 днів**: sets for eight groups of muscles in the 7 days that end with the chosen one. The mark at 10 sets is
+    an orientation, not a goal.
+  - **Прогрес**: reps per workout for every exercise done so far, progress through the program, weight and waist.
 - Creates no entities, events or actions.
 
 The program and all decisions about it live in the phone app. The integration only stores and shows.
