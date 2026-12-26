@@ -150,10 +150,10 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 
   | Exercise | Variants |
   |---|---|
-  | `pullUp` | |
+  | `pullUp`, `negative` (slow lowering) | |
   | `kneeRaise` | `knees`, `chest`, `straight` |
   | `pushUp` | `knees`, `regular`, `feetUp` |
-  | `squat` | `chair`, `regular`, `split` |
+  | `squat` | `chair`, `regular`, `lunge`, `split` |
   | `bridge` | `bothLegs`, `oneLeg` |
   | `facePull`, `bandHinge` | `light`, `medium`, `heavy` |
   | `hang`, `plank` | |

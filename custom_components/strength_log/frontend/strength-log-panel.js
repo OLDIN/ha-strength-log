@@ -6,9 +6,10 @@
 const BANDS = { light: 'легка резинка', medium: 'середня резинка', heavy: 'важка резинка' };
 const EXERCISES = {
   pullUp: { n: 'Підтягування', d: 'Спина' },
+  negative: { n: 'Повільне опускання', d: 'Спина', small: true },
   kneeRaise: { n: 'Підйом колін', d: 'Прес', v: { knees: 'коліна', chest: 'коліна до грудей', straight: 'прямі ноги' } },
   pushUp: { n: 'Віджимання', d: 'Груди', v: { knees: 'з колін', regular: '', feetUp: 'ноги на стільці' } },
-  squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: '', split: 'болгарські' } },
+  squat: { n: 'Присідання', d: 'Ноги', v: { chair: 'до стільця', regular: '', lunge: 'випади', split: 'болгарські' } },
   bridge: { n: 'Сідничний місток', d: 'Ноги', v: { bothLegs: 'на двох ногах', oneLeg: 'на одній нозі' } },
   facePull: { n: 'Тяга до обличчя', d: 'Спина', v: BANDS },
   bandHinge: { n: 'Нахили з резинкою', d: 'Ноги', v: BANDS },
@@ -22,13 +23,14 @@ const EXERCISES = {
 // back part was measured there, the front part does the work), abs, oblique.
 // Squat: all estimates, no measurement without a weight was found. The order of thighs and glutes is that of the
 // single-leg exercises in PMID 32236133.
+// Slow lowering: that of the pull-up, rounded.
 // With a band, the bridge, the hang and the plank: all estimates.
 const MUSCLES = {
-  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, kneeRaise: 0.4, hang: 0.3 } },
-  biceps: { n: 'Біцепси', by: { pullUp: 0.71, facePull: 0.4 } },
-  cuff: { n: 'Підостьові м’язи', by: { facePull: 0.7, pullUp: 0.61 } },
-  forearm: { n: 'Передпліччя', by: { hang: 1, pullUp: 0.5, facePull: 0.3 } },
-  trap: { n: 'Трапеція', by: { facePull: 1, pullUp: 0.41 } },
+  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, negative: 1, kneeRaise: 0.4, hang: 0.3 } },
+  biceps: { n: 'Біцепси', by: { pullUp: 0.71, negative: 0.7, facePull: 0.4 } },
+  cuff: { n: 'Підостьові м’язи', by: { facePull: 0.7, pullUp: 0.61, negative: 0.6 } },
+  forearm: { n: 'Передпліччя', by: { hang: 1, pullUp: 0.5, negative: 0.5, facePull: 0.3 } },
+  trap: { n: 'Трапеція', by: { facePull: 1, pullUp: 0.41, negative: 0.4 } },
   chest: { n: 'Груди', by: { pushUp: 1, pullUp: 0.41 } },
   erector: { n: 'Розгиначі спини', by: { bandHinge: 0.7, bridge: 0.4, pullUp: 0.33, squat: 0.3 } },
   oblique: { n: 'Косі м’язи живота', by: { kneeRaise: 0.7, plank: 0.7, pushUp: 0.3, pullUp: 0.27 } },
@@ -50,7 +52,7 @@ const GROWTH = 10; // sets in 7 days: an orientation, not a goal
 const BREAK = 8; // days without training after which the phone makes the next workout of each group light
 const LIGHT = ', легкий день після перерви';
 // Extra work at the end of a day: alone it is no training, and a light day goes without it
-const EXTRA = new Set(['hang', 'plank', 'bridge', 'facePull', 'bandHinge']);
+const EXTRA = new Set(['negative', 'hang', 'plank', 'bridge', 'facePull', 'bandHinge']);
 const PAST = 90; // days on the strip at once; «Раніше» adds as many
 const FEWEST = 21; // days on the strip, so that they are not stretched in the first weeks
 const HEAT = {
@@ -76,6 +78,8 @@ const held = (e) => e.unit === 's';
 const amount = (e, n) => `${n}${held(e) ? '\u00a0с' : ''}`;
 const brick = (e) => (n) => (held(e) ? Math.floor(n / 5) : +n);
 const counts = (e) => (!e.sets ? 'кількість ще невідома' : e.sets.length ? amount(e, esc(e.sets.join(', '))) : 'скільки зможеш');
+// In a list of days; the reps of every set are on the day itself
+const length = (e) => (e.sets?.length ? `${e.sets.length} ${plural(e.sets.length, 'підхід', 'підходи', 'підходів')}` : counts(e));
 // What the app writes when it has no other reason for a plan without counts only repeats `counts`
 const reasoned = (e) => e.text && !(e.sets?.length === 0 && e.text === 'Перший підхід: скільки зможеш');
 const title = (exercises) => {
@@ -394,7 +398,7 @@ export class StrengthLogPanel extends HTMLElement {
     return plans.length ? `<h3>Далі</h3>${plans.slice(0, 2).map((p, i) => {
       const tag = p.day == null ? 'div' : 'button';
       return `<${tag} class="plan"${p.day == null ? '' : ` data-d="${p.day}"`}><b>${title(p.exercises)}</b><span class="mute">${when(p)}${p.light ? LIGHT : ''}</span>${p.exercises
-        .map((e) => `<span>${label(e)}${e.sets ? `: ${counts(e)}` : ''}</span>`).join('')}${i ? '' : this.hints(p).map((h) => `<small class="mute">${h}</small>`).join('')}</${tag}>`;
+        .map((e) => `<span>${label(e)}${e.sets ? `: ${length(e)}` : ''}</span>`).join('')}${i ? '' : this.hints(p).map((h) => `<small class="mute">${h}</small>`).join('')}</${tag}>`;
     }).join('')}` : '';
   }
 
