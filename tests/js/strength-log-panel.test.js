@@ -250,17 +250,19 @@ describe('strength-log-panel', () => {
     });
 
     it('shows the next two workouts, with the rest and the reason of the nearest', () => {
-      const { next, $$ } = open(sparse());
+      const { next, card, $, $$ } = open(sparse());
       expect($$('.next .plan')).toHaveLength(2);
       expect(next()).toContain('Груди і ноги');
       expect(next()).toContain('Завтра, 21 березня');
       expect(next()).toContain('Віджимання: скільки зможеш');
-      expect(next()).toContain('Присідання: 9, 8');
+      expect(next()).toContain('Присідання: 2 підходи');
       expect(next()).toContain('Віджимання: stop early');
       expect(next()).toContain('Відпочинок між підходами: віджимання 2:00, присідання 1:30');
       expect(next()).toContain('Спина і прес');
       expect(next()).toContain('Понеділок, 23 березня');
       expect(next()).not.toContain('Підтягування:'); // the count is not known yet
+      $('.next [data-d]').click();
+      expect(card()).toContain('9, 8'); // the reps of every set are on the day itself
     });
 
     it('says "as many as you can" once per exercise, not again as the reason', () => {
@@ -467,7 +469,7 @@ describe('strength-log-panel', () => {
       expect($('.now h2').textContent).toBe('Спина');
       expect($$('.next .plan')).toHaveLength(1);
       expect(next()).toContain('Завтра, 26 грудня');
-      expect(next()).toContain('Підтягування: 7, 6, 5, 5, 4');
+      expect(next()).toContain('Підтягування: 5 підходів');
       expect(next()).toContain('Відпочинок між підходами 3:30');
       expect(words(chart('Підтягування'))).toContain('крок програми 23 з 35');
       day('2026-11-20').click();
@@ -524,6 +526,23 @@ describe('strength-log-panel', () => {
     expect(words(row('glutes'))).toBe('Сідниці 7 сьогодні');
   });
 
+  it('names lunges and slow lowering, which is no training on its own', () => {
+    const list = [
+      workout('2026-03-19', [exercise('pushUp', [9]), exercise('squat', [10, 8], { variant: 'lunge' })]),
+      workout(TODAY, [exercise('pullUp', [5]), exercise('negative', [3, 3]), exercise('kneeRaise', [8])]),
+    ];
+    const { $, card, day, row, words } = open(log(list));
+    expect($('.now h2').textContent).toBe('Спина і прес');
+    expect(card()).toContain('Повільне опускання');
+    expect(words(row('lats'))).toBe('Спина 3 сьогодні'); // one set of pull-ups and two of lowering
+    day('2026-03-19').click();
+    expect($('.now h2').textContent).toBe('Груди і ноги');
+    expect(card()).toContain('випади');
+    const alone = both();
+    alone.workouts.push(workout('2026-03-27', [exercise('negative', [3])]));
+    expect(on('2026-04-01', alone).plans[0].light).toBe(true);
+  });
+
   it('shows a hang and a plank in seconds: five of them are one brick', () => {
     const hang = (sets, plan = sets) => exercise('hang', sets, { unit: 's', plan });
     const { $, card, chart, words, day, row, next } = open(log([
@@ -538,7 +557,7 @@ describe('strength-log-panel', () => {
     const cols = [...document.querySelectorAll('strength-log-panel')][0].shadowRoot.querySelectorAll('.now .exs>div:nth-child(3) .cols div');
     expect([...cols].map((c) => [c.querySelectorAll('i:not(.miss)').length, c.querySelectorAll('.miss').length])).toEqual([[7, 0], [4, 2]]);
     expect(words(chart('Вис'))).toBe('Вис 58 с за тренування Спочатку 52, найкращий підхід 35 с');
-    expect(next()).toContain('Планка: 45, 40 с');
+    expect(next()).toContain('Планка: 2 підходи');
     // Seconds are not reps: 40 of them are no higher on the strip than eight reps.
     const height = (d, i) => parseFloat(day(d).querySelectorAll('.bars i')[i].style.height);
     expect(height('2026-03-19', 2)).toBeCloseTo(height(TODAY, 1));
@@ -560,7 +579,7 @@ describe('strength-log-panel', () => {
 
     // The phone was opened during the break: now the numbers are known, and one reason for all is said once.
     send(both({ coming: FRESH }));
-    expect(next()).toBe('Далі Груди і ноги Можна сьогодні Віджимання: 9, 8 Присідання: 12, 12 Після перерви: коротко й легко Відпочинок між підходами 2:00 Спина Потім Підтягування: 4, 3');
+    expect(next()).toBe('Далі Груди і ноги Можна сьогодні Віджимання: 2 підходи Присідання: 2 підходи Після перерви: коротко й легко Відпочинок між підходами 2:00 Спина Потім Підтягування: 2 підходи');
   });
 
   it('says what to do instead of a plan of an old app that is out of date', () => {
@@ -666,10 +685,10 @@ describe('strength-log-panel', () => {
     const { $, card, next, chart } = open(log([w], { coming }));
     expect(card()).toContain(`Найвищий пульс ${evil}`);
     expect(card()).toContain(`Боліло: ${evil}`);
-    expect(next()).toContain(`${evil}, 4`);
+    expect(next()).toContain(`${evil}: 2 підходи`);
     expect(chart(evil)).toBeDefined();
     $('.next [data-d]').click();
-    expect(card()).toContain(evil);
+    expect(card()).toContain(`${evil}, 4`);
     expect($('main img')).toBeNull();
   });
 });
