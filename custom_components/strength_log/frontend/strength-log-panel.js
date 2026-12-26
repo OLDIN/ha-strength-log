@@ -18,7 +18,8 @@ const EXERCISES = {
 };
 // How hard a muscle works next to the hardest one of the same exercise, from its electrical activity in per cent of its
 // own maximum. The same numbers as in the app (Muscle.swift).
-// Pull-up: PMID 21068680 and 28828073, the mean where they overlap. Slow lowering: the same, less biceps (28011412).
+// Pull-up: PMID 21068680 and 28828073, the mean where they overlap;
+// the back of the shoulder is only in the second one, 106 ± 70 % next to 80 % of the lats, 0.7 is our own choice. Slow lowering: the same, less biceps (28011412).
 // Knee raise: 16649890. Push-up: 20664364 and 24511343. Squat without a weight: thighs 9107637, glutes 26761186.
 // Bridge on one leg: 28900560 and 38671779. Plank: 33053717.
 // Guesses: forearms on the bar, abs in the push-up, back, inner thighs and calves in the squat, shoulders and thighs in the plank,
@@ -204,7 +205,7 @@ const figure = (side, name, box) =>
     .map(([m, p]) => `<g class="m" data-m="${m}" tabindex="0" role="button" aria-label="${MUSCLES[m].n}">${p.map((d) => `<path d="${d}"/>`).join('')}</g>`).join('')}</svg>`;
 const page = () => `<div class="lay"><div class="strip" role="group" aria-label="Дні"></div>
 <section class="body"><h2></h2><div class="bodies">${figure('front', 'Спереду', '44 88 640 1262')}${figure('back', 'Ззаду', '764 88 640 1262')}</div>
-<div class="scale"><span>давно</span><i></i><span>щойно працювали</span></div><div class="muscle" aria-live="polite"></div></section>
+<div class="scale"><span>слабко або давно</span><i></i><span>сильно й щойно</span></div><div class="muscle" aria-live="polite"></div></section>
 <div class="side"><div class="duo"><section class="card now" aria-live="polite"></section><section class="card next"></section></div>
 <section class="week"><h3>Підходів за 7 днів</h3><div class="goal"><span><i>для росту ${GROWTH}</i></span><span>востаннє</span></div>${Object.entries(GROUPS)
   .map(([m, n]) => `<button class="row" data-m="${m}"><span>${n}</span><span class="bar"><i></i></span><b></b><small></small></button>`).join('')}<div class="here" hidden></div></section></div>
