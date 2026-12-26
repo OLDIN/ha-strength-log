@@ -62,9 +62,23 @@ describe('Model', () => {
     const m = model(workout('2026-03-10', [exercise('pullUp', [5]), exercise('squat', [9])]));
     const day = dayNumber('2026-03-10');
     expect(m.heat('biceps', day)).toBeCloseTo(0.6);
-    expect(m.heat('glutes', day)).toBeCloseTo(0.4);
+    expect(m.heat('glutes', day)).toBeCloseTo(0.3);
     expect(m.heat('triceps', day)).toBe(0);
     expect(m.heat('lats', day - 1)).toBe(0);
+  });
+
+  it('knows that lunges and Bulgarian squats load other muscles than a squat on two legs', () => {
+    const heat = (variant, name = 'squat') => {
+      const m = model(workout(TODAY, [exercise(name, [9], variant ? { variant } : {})]));
+      return Object.fromEntries(['quads', 'glutes', 'hams', 'calves', 'erector'].map((k) => [k, m.heat(k, dayNumber(TODAY))]));
+    };
+    const squat = { quads: 1, glutes: 0.3, hams: 0, calves: 0.2, erector: 0.3 };
+    for (const variant of [undefined, 'regular', 'chair', 'somethingNew']) expect(heat(variant)).toEqual(squat);
+    expect(heat('lunge')).toEqual({ quads: 1, glutes: 0.5, hams: 0.3, calves: 0.35, erector: 0.3 });
+    expect(heat('split')).toEqual({ quads: 1, glutes: 0.4, hams: 0.25, calves: 0.2, erector: 0.3 });
+    // What only the exercise loads and this way of doing it does not, stays cold
+    expect(heat('oneLeg', 'bridge').erector).toBe(0.75);
+    expect(heat('split', 'lunge')).toEqual({ quads: 0, glutes: 0, hams: 0, calves: 0, erector: 0 });
   });
 
   it('counts the sets of 7 days for the muscles that work hard, without empty sets', () => {
@@ -527,6 +541,17 @@ describe('strength-log-panel', () => {
     expect(words(chart('Сідничний місток'))).toBe('Сідничний місток 32 повтори за тренування На одній нозі, найкращий підхід 12');
     // Squats without a weight are little work for the glutes: only the bridges count
     expect(words(row('glutes'))).toBe('Сідниці 6 сьогодні');
+  });
+
+  it('gives lunges a line of their own under a muscle once they are done, with their own day', () => {
+    const list = [workout('2026-03-17', [exercise('squat', [20], { variant: 'regular' })]), workout('2026-03-19', [exercise('squat', [10, 8], { variant: 'lunge' })])];
+    const lines = (workouts, m) => {
+      const { $$, row } = open(log(workouts));
+      row(m).click();
+      return $$('.muscle p').map((p) => p.textContent).filter((t) => t.startsWith('Присідання'));
+    };
+    expect(lines(list, 'glutes')).toEqual(['Присідання: трохи допомагає, 17 березня', 'Присідання, випади: працює помірно, 19 березня']);
+    expect(lines(list.slice(0, 1), 'glutes')).toEqual(['Присідання: трохи допомагає, 17 березня']);
   });
 
   it('names lunges and slow lowering, which is no training on its own', () => {
