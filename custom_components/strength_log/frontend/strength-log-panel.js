@@ -20,29 +20,33 @@ const EXERCISES = {
 // own maximum. The same numbers as in the app (Muscle.swift).
 // Pull-up: PMID 21068680 and 28828073, the mean where they overlap;
 // the back of the shoulder is only in the second one, 106 ± 70 % next to 80 % of the lats, 0.7 is our own choice. Slow lowering: the same, less biceps (28011412).
-// Knee raise: 16649890. Push-up: 20664364 and 24511343. Squat without a weight: thighs 9107637, glutes 26761186.
-// Bridge on one leg: 28900560 and 38671779. Plank: 33053717.
-// Guesses: forearms on the bar, abs in the push-up, back, inner thighs and calves in the squat, shoulders and thighs in the plank,
+// Knee raise: 16649890. Push-up: 20664364 and 24511343. Squat without a weight: thighs 9107637, glutes 26761186 and 29076958.
+// Lunge: 39982282, with a weight; without one the glutes work less, 0.5 is our own choice. Bulgarian squat without a weight: 41392178 and PMC12382192.
+// Bridge: 38671779, on one leg also 28900560. Plank: 33053717. Straight legs on the bar: 25111163.
+// `exercise/variant`: a way that loads other muscles than the exercise it belongs to, always with all of its muscles; the other ways are only easier or harder.
+// Guesses: forearms on the bar, abs in the push-up, inner thighs and calves in the squat and the Bulgarian one, back in the squat and the lunge,
+// thighs with straight legs on the bar, shoulders and thighs in the plank,
 // all of the hang and of both exercises with a band.
 const MUSCLES = {
-  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, negative: 1, kneeRaise: 0.4, hang: 0.3 } },
+  lats: { n: 'Найширші м’язи спини', by: { pullUp: 1, negative: 1, kneeRaise: 0.4, 'kneeRaise/straight': 0.4, hang: 0.3 } },
   biceps: { n: 'Біцепси', by: { pullUp: 0.6, negative: 0.5, facePull: 0.4 } },
   cuff: { n: 'Підостьові м’язи', by: { facePull: 0.7, pullUp: 0.6, negative: 0.6 } },
-  forearm: { n: 'Передпліччя', by: { hang: 1, pullUp: 0.5, negative: 0.5, kneeRaise: 0.4, facePull: 0.3 } },
+  forearm: { n: 'Передпліччя', by: { hang: 1, pullUp: 0.5, negative: 0.5, kneeRaise: 0.4, 'kneeRaise/straight': 0.4, facePull: 0.3 } },
   trap: { n: 'Трапеція', by: { facePull: 1, pullUp: 0.6, negative: 0.6 } },
   chest: { n: 'Груди', by: { pushUp: 1, pullUp: 0.35, negative: 0.3 } },
-  erector: { n: 'Розгиначі спини', by: { bridge: 0.75, bandHinge: 0.7, pullUp: 0.3, negative: 0.3, squat: 0.3 } },
-  oblique: { n: 'Косі м’язи живота', by: { plank: 0.9, kneeRaise: 0.7, pushUp: 0.3, pullUp: 0.25, negative: 0.25 } },
-  abs: { n: 'Прес', by: { kneeRaise: 1, plank: 1, pushUp: 0.3 } },
-  quads: { n: 'Квадрицепси', by: { squat: 1, plank: 0.3 } },
+  erector: { n: 'Розгиначі спини', by: { bridge: 1, 'bridge/oneLeg': 0.75, bandHinge: 0.7, pullUp: 0.3, negative: 0.3, squat: 0.3, 'squat/lunge': 0.3, 'squat/split': 0.3 } },
+  oblique: { n: 'Косі м’язи живота', by: { plank: 0.9, kneeRaise: 0.7, 'kneeRaise/straight': 0.7, pushUp: 0.3, pullUp: 0.25, negative: 0.25 } },
+  abs: { n: 'Прес', by: { kneeRaise: 1, 'kneeRaise/straight': 1, plank: 1, pushUp: 0.3 } },
+  quads: { n: 'Квадрицепси', by: { squat: 1, 'squat/lunge': 1, 'squat/split': 1, 'kneeRaise/straight': 0.5, plank: 0.3 } },
   delts: { n: 'Плечі спереду', by: { pushUp: 0.85, plank: 0.3 } },
   rearDelts: { n: 'Плечі ззаду', by: { facePull: 0.8, pullUp: 0.7, negative: 0.7 } },
   triceps: { n: 'Трицепси', by: { pushUp: 0.9 } },
-  glutes: { n: 'Сідниці', by: { bridge: 0.8, bandHinge: 0.8, squat: 0.4 } },
-  hams: { n: 'Задня поверхня стегна', by: { bridge: 1, bandHinge: 1 } },
-  adductors: { n: 'Привідні м’язи стегна', by: { squat: 0.4, bandHinge: 0.3 } },
-  calves: { n: 'Литки', by: { squat: 0.2 } },
+  glutes: { n: 'Сідниці', by: { bandHinge: 0.8, bridge: 0.7, 'bridge/oneLeg': 0.8, squat: 0.3, 'squat/lunge': 0.5, 'squat/split': 0.4 } },
+  hams: { n: 'Задня поверхня стегна', by: { bridge: 1, 'bridge/oneLeg': 1, bandHinge: 1, 'squat/lunge': 0.3, 'squat/split': 0.25 } },
+  adductors: { n: 'Привідні м’язи стегна', by: { squat: 0.4, 'squat/lunge': 0.4, 'squat/split': 0.4, bandHinge: 0.3 } },
+  calves: { n: 'Литки', by: { squat: 0.2, 'squat/lunge': 0.35, 'squat/split': 0.2 } },
 };
+const WAYS = new Set(Object.values(MUSCLES).flatMap((m) => Object.keys(m.by)).filter((key) => key.includes('/')));
 const GROUPS = { lats: 'Спина', biceps: 'Біцепси', chest: 'Груди', triceps: 'Трицепси', delts: 'Плечі спереду', rearDelts: 'Плечі ззаду', abs: 'Прес', quads: 'Стегна', glutes: 'Сідниці' };
 const MEASURES = { weight: ['Вага', 'кг'], waist: ['Талія', 'см'] };
 const PLACES = { elbow: 'лікоть', shoulder: 'плече', knee: 'коліно', back: 'поперек' };
@@ -89,7 +93,9 @@ const title = (exercises) => {
 };
 
 const did = (w, name) => w.exercises.some((e) => e.name === name && max(e.sets) > 0);
-const share = (m, e) => own(MUSCLES[m].by, e.name) || 0;
+/** The key of an exercise in MUSCLES. */
+const way = (e) => (WAYS.has(`${e.name}/${e.variant}`) ? `${e.name}/${e.variant}` : e.name);
+const share = (m, e) => own(MUSCLES[m].by, way(e)) || 0;
 /** What was really done of a workout. */
 const real = (w) => { const done = w.exercises.filter((e) => max(e.sets) > 0); return done.length ? done : w.exercises; };
 const same = (a) => (b) => a.name === b.name && (a.variant || '') === (b.variant || '');
@@ -137,9 +143,9 @@ export class Model {
   heat(m, day) {
     return max(this.list.filter((w) => w.day <= day).flatMap((w) => this.work(m, w).map((e) => share(m, e) * (1 - (day - w.day) / COOL))));
   }
-  /** The last day the muscle worked hard, or the last day of one exercise that loads it. */
-  lastDay(m, day, name) {
-    return this.list.findLast((w) => w.day <= day && (name ? this.work(m, w).some((e) => e.name === name) : this.work(m, w, WORKS).length))?.day;
+  /** The last day the muscle worked hard, or the last day of one exercise that loads it, by its key in MUSCLES. */
+  lastDay(m, day, key) {
+    return this.list.findLast((w) => w.day <= day && (key ? this.work(m, w).some((e) => way(e) === key) : this.work(m, w, WORKS).length))?.day;
   }
   /** Whether the muscle did anything at all by that day. */
   helped(m, day) {
@@ -449,9 +455,10 @@ export class StrengthLogPanel extends HTMLElement {
   }
   muscle(m) {
     // Each exercise has its own day: the one in the table is only about those that load the muscle enough
-    return Object.entries(MUSCLES[m].by).map(([name, v]) => {
-      const last = this.model.lastDay(m, this.seen, name);
-      return `<p>${label({ name })}: ${role(v)}<span class="mute">, ${last == null ? 'ще не робив' : this.when(last, 'long')}</span></p>`;
+    return Object.entries(MUSCLES[m].by).map(([key, v]) => {
+      const last = this.model.lastDay(m, this.seen, key), [name, kind] = key.split('/');
+      if (kind && last == null) return ''; // a harder way is named only once it was done
+      return `<p>${label({ name })}${kind ? `, ${variant({ name, variant: kind })}` : ''}: ${role(v)}<span class="mute">, ${last == null ? 'ще не робив' : this.when(last, 'long')}</span></p>`;
     }).join('');
   }
 
