@@ -30,9 +30,13 @@ class StrengthLogConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class StrengthLogOptionsFlow(OptionsFlow):
-    """Only shows the code. The page shows it too, but only while there are no workouts."""
+    """Shows the code, and for a short time lets the phone have its records back.
+
+    The page shows the code too, but only while there are no workouts, and it asks for it by itself.
+    """
 
     _seen: str | None = None  # when the last report before this dialog came
+    _key: str | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = {}
@@ -47,7 +51,11 @@ class StrengthLogOptionsFlow(OptionsFlow):
         link = pair_link(self.hass, self.config_entry)
         if link is None:
             return self.async_abort(reason="no_https_url")
+        # Whoever scans the code now may be holding a new phone
+        self._key = self._key or self.hass.data[DOMAIN].records.allow_return()
         code = QrCodeSelector(
-            QrCodeSelectorConfig(data=link, scale=5, error_correction_level=QrErrorCorrectionLevel.MEDIUM)
+            QrCodeSelectorConfig(
+                data=f"{link}&key={self._key}", scale=5, error_correction_level=QrErrorCorrectionLevel.MEDIUM
+            )
         )
         return self.async_show_form(step_id="init", data_schema=vol.Schema({vol.Optional("qr"): code}), errors=errors)
