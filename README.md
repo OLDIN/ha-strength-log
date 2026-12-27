@@ -11,6 +11,7 @@ reports in the [format below](#the-report).
 ## What it does
 
 - Stores every workout the phone sends. The phone can send the same workout again to correct it.
+- Keeps the full records of the app as they are, so that a new phone can [get them back](#the-full-records).
 - Adds the page «Сила», for admins only. The page is in Ukrainian and uses the whole width of the screen: one column on
   a phone, two on a wide screen.
   - A strip of days: what was done and, in outline, what is planned. A click on a day shows that day in the rest of the
@@ -60,7 +61,8 @@ If the page is open on the phone itself, tap «Підключити цей те�
 
 Once there are workouts, the page no longer shows the code. To connect another phone, open **Settings → Devices &
 services → Strength Log** on another screen and click the gear: the same QR code is there. The button under
-it checks whether a report has come since the window was opened.
+it checks whether a report has come since the window was opened. For 10 minutes a phone that has scanned this code can
+also [take back the kept records](#the-full-records).
 
 ## The report
 
@@ -175,7 +177,7 @@ The app sends `POST` with JSON to the webhook address. The address is the `url` 
 
 | Status | Body | When |
 |---|---|---|
-| 200 | `{"version": 1, "stored": ["<id>", …]}` | the report is saved |
+| 200 | `{"version": 1, "stored": ["<id>", …], "records": 12}` | the report is saved; `records` is how many [full records](#the-full-records) are kept |
 | 200 | empty | the address is wrong: **nothing is saved** |
 | 400 | `{"error": "invalid report", "at": "workouts/0/id"}` | the report does not fit the format; nothing is saved |
 | 405 | empty | any method except `POST` |
@@ -186,17 +188,45 @@ Home Assistant answers 200 with an empty body even for an unknown webhook addres
 of the workouts from this report that are now on disk: only an id in `stored` means that the workout has arrived. The
 sender should keep a workout and send it again until its id is in the reply.
 
+## The full records
+
+A report holds what the page shows. The app itself knows more about a workout: every rep with its time, every reading
+of the pulse. So that a new phone can go on where the old one stopped, Home Assistant also keeps the files of the app,
+as they are, and gives them back. The page does not use them.
+
+A record is the text of a file. Its name is `workouts/<id>`, `steptests/<id>` or `cardio/<id>`, the id an uppercase
+UUID. The text is a JSON object with the same `id`, up to 2 MiB.
+
+Three more requests go to the same webhook address:
+
+| Body | Reply | |
+|---|---|---|
+| `{"version": 1, "have": {"workouts/<id>": "<SHA-256>"}}` | `{"version": 1, "lacks": ["workouts/<id>"], "others": {"workouts": 0, "steptests": 0, "cardio": 0}}` | which of these records are missing or different here, and how many others are kept |
+| `{"version": 1, "records": {"workouts/<id>": "<text>"}}` | `{"version": 1, "records": {"workouts/<id>": "<SHA-256>"}}` | keeps the records, replacing older ones |
+| `{"version": 1, "key": "<key>", "beyond": ["workouts/<id>"]}` | `{"version": 1, "records": {"workouts/<id>": "<text>"}}` | gives back up to 50 records that are not in `beyond`; ask again until none come |
+
+- **Records are given back only with the key** from the QR code in the settings of the integration, which only an admin
+  can open. The key is the parameter `key` of the link and works for 10 minutes. Otherwise the reply is 403
+  `{"error": "closed"}`. The code on the page «Сила» has no key.
+- Without the key no reply names an id that the sender has not named first.
+- An id in `deleted` of a report removes its record too.
+
 ## Privacy
 
-- The workouts stay in Home Assistant, in `.storage/strength_log`, and in its backups. The integration sends nothing
-  anywhere, and the page loads nothing from other sites.
+- The workouts stay in Home Assistant, in `.storage/strength_log` and `.storage/strength_log_records`, and in its
+  backups. The integration sends nothing anywhere, except records back to a phone with the key above, and the page
+  loads nothing from other sites.
+- The records hold the pulse of whole workouts, step tests and cardio sessions. Photos and the settings of the app are
+  not among them.
 - The page and its data are for admins only.
-- **The webhook address is a secret.** It works from the internet without a login, so whoever has it can add, change
-  and delete workouts. Do not show the QR code or the link to anyone.
+- **The webhook address is a secret.** It works from the internet without a login, so whoever has it can add workouts,
+  and change or delete those whose ids they know. The address alone lets nobody read workouts or records. Do not show
+  the QR code or the link to anyone.
 - To get a new address, remove the integration and add it again, then connect the phone again with the QR code
   in the settings of the integration. The workouts stay.
 - When a report is rejected, the log names the place of the mistake, not the values.
-- To delete the workouts too, remove the integration, stop Home Assistant and delete `.storage/strength_log`.
+- To delete the workouts too, remove the integration, stop Home Assistant and delete `.storage/strength_log` and
+  `.storage/strength_log_records`.
 
 ## Development
 

@@ -18,6 +18,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .records import NotStored, Records
 
 STORAGE_VERSION = 1
 
@@ -121,10 +122,6 @@ REPORT = vol.Schema(
 )
 
 
-class NotStored(Exception):
-    """The report did not reach the disk."""
-
-
 class TrainingLog:
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
@@ -132,10 +129,20 @@ class TrainingLog:
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self.data: dict[str, Any] = {"workouts": {}, "body": {}}
+        self.records = Records(hass)
 
     async def async_load(self) -> None:
         if (data := await self._store.async_load()) is not None:
             self.data = data
+        await self.records.async_load()
+
+    async def async_keep(self, records: dict[str, str]) -> None:
+        async with self._lock:
+            await self.records.async_keep(records)
+
+    async def async_get(self, beyond: list[str]) -> dict[str, str]:
+        async with self._lock:
+            return await self.records.async_get(beyond)
 
     async def async_merge(self, report: dict[str, Any]) -> list[str]:
         """Take in a validated report. Returns the ids that are safely on disk, raises NotStored if none are."""
@@ -165,6 +172,7 @@ class TrainingLog:
             written = await Store[dict[str, Any]](self._hass, STORAGE_VERSION, DOMAIN).async_load()
             if not written or written.get("updated_at") != data["updated_at"]:
                 raise NotStored
+            await self.records.async_drop(report["deleted"])
             self.data = data
         for listener in list(self._listeners):
             listener()

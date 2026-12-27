@@ -14,7 +14,7 @@
     "step": {
       "init": {
         "title": "Connect a phone",
-        "description": "Open this window on another screen, such as a computer, point the iPhone camera at the code and tap the link that appears. The code holds a secret address: do not show it to anyone.",
+        "description": "Open this window on another screen, such as a computer, point the iPhone camera at the code and tap the link that appears. The code holds a secret address: do not show it to anyone.\n\nFor 10 minutes the phone that has scanned the code can also take the kept workouts back.",
         "data": {
           "qr": "QR code"
         },
