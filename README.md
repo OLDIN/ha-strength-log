@@ -14,8 +14,8 @@ reports in the [format below](#the-report).
 - Keeps the full records of the app as they are, so that a new phone can [get them back](#the-full-records).
 - Adds the page «Сила», for admins only. The page is in Ukrainian and uses the whole width of the screen: one column on
   a phone, two on a wide screen.
-  - A strip of days: what was done and, in outline, what is planned. A click on a day shows that day in the rest of the
-    page. For a day still to come, the muscles and the sets stay those of today.
+  - A strip of days: what was done and, in outline, what is planned. The page opens on today. A click on a day shows that
+    day in the rest of the page. For a day still to come, the muscles and the sets stay those of today.
   - A drawing of the body: how warm each muscle still is (it cools down in 7 days). A click on a muscle tells which
     exercises load it and when each was last done; on a phone also right under its row in the table of sets.
   - The workout of the day: every rep, records, reps missing from the plan, pulse, pain. Next to it, the next two

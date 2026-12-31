@@ -243,9 +243,23 @@ describe('strength-log-panel', () => {
       coming: COMING, program: { rows: [[4, 3], [5, 4], [5, 5]], next: 1 }, body: { weight: { '2026-03-18': 80.25 } },
     });
 
-    it('starts on the last workout and names it after what was done', () => {
-      const { chosen, card, bricks, $ } = open(sparse());
-      expect(chosen()).toEqual([dayNumber('2026-03-19')]);
+    it('opens on today, also when the last workout was before it', () => {
+      const { chosen, card, $ } = open(sparse());
+      expect(chosen()).toEqual([dayNumber(TODAY)]);
+      expect($('.body h2').textContent).toBe('М’язи сьогодні');
+      expect(card()).toBe('Відпочинок Пʼятниця, 20 березня');
+    });
+
+    it('opens on the workout that is late, because it is shown on today', () => {
+      vi.setSystemTime(noon('2026-03-24'));
+      const { chosen, card } = open(sparse());
+      expect(chosen()).toEqual([dayNumber('2026-03-24')]);
+      expect(card()).toContain('Груди і ноги Вівторок, 24 березня, за планом');
+    });
+
+    it('names a workout after what was done', () => {
+      const { day, card, bricks, $ } = open(sparse());
+      day('2026-03-19').click();
       expect($('.body h2').textContent).toBe('М’язи 19 березня');
       expect($('.now h2').textContent).toBe('Спина');
       expect(card()).toContain('Четвер, 19 березня');
@@ -254,7 +268,8 @@ describe('strength-log-panel', () => {
     });
 
     it('lists the facts of the workout', () => {
-      const { $$ } = open(sparse());
+      const { $$, day } = open(sparse());
+      day('2026-03-19').click();
       expect($$('.facts span').map((f) => f.textContent)).toEqual([
         'Підтягування: до плану забракло 2',
         'Найвищий пульс 151',
@@ -368,13 +383,14 @@ describe('strength-log-panel', () => {
 
     it('says in which days the sets are counted, unless they end today', () => {
       const { $, day } = open(sparse());
-      expect($('.week h3').textContent).toBe('Підходів з 13 по 19 березня');
-      day('2026-03-20').click();
       expect($('.week h3').textContent).toBe('Підходів за 7 днів');
+      day('2026-03-19').click();
+      expect($('.week h3').textContent).toBe('Підходів з 13 по 19 березня');
     });
 
     it('names both months when the days of the sets are in two', () => {
-      const { $ } = open(log([workout('2026-03-03', [5])]));
+      const { $, day } = open(log([workout('2026-03-03', [5])]));
+      day('2026-03-03').click();
       expect($('.week h3').textContent).toBe('Підходів з 25 лютого по 3 березня');
     });
 
@@ -395,7 +411,8 @@ describe('strength-log-panel', () => {
     beforeEach(() => vi.setSystemTime(noon(TUESDAY)));
 
     it('shows both exercises of the last workout and compares the trend within the last variant', () => {
-      const { $, $$, chart, words, card } = open(month);
+      const { $, $$, chart, words, card, day } = open(month);
+      day('2026-03-30').click();
       expect($('.now h2').textContent).toBe('Спина і прес');
       expect($$('.now .cols')).toHaveLength(2);
       expect(card()).toContain('коліна до грудей');
@@ -418,7 +435,8 @@ describe('strength-log-panel', () => {
     });
 
     it('never says that a muscle got too few sets, only where 10 is', () => {
-      const { $, $$, row, words } = open(month);
+      const { $, $$, row, words, day } = open(month);
+      day('2026-03-30').click();
       expect(words($('.goal'))).toContain('для росту 10');
       expect(words(row('lats'))).toBe('Спина 15 30 бер');
       expect($$('.row').map((r) => [...r.classList])).toEqual(Array(9).fill(['row']));
@@ -480,6 +498,7 @@ describe('strength-log-panel', () => {
 
     it('shows the one planned workout and the program', () => {
       const { $, $$, next, chart, day, words } = open({ ...oldMonth, updated_at: '2026-12-24T18:00:00+00:00' });
+      day('2026-12-24').click();
       expect($('.now h2').textContent).toBe('Спина');
       expect($$('.next .plan')).toHaveLength(1);
       expect(next()).toContain('Завтра, 26 грудня');
@@ -624,11 +643,13 @@ describe('strength-log-panel', () => {
     expect(day('2026-04-04').querySelectorAll('.bars i')).toHaveLength(0);
   });
 
-  it('goes to a new last workout, but not away from a day that was chosen', () => {
+  it('shows the workout of today as soon as it comes, but does not leave a day that was chosen', () => {
     const data = log([workout('2026-03-18', [5])]), more = log([workout('2026-03-18', [5]), workout(TODAY, [6])]);
-    const { send, chosen, day } = open(data);
+    const { send, chosen, day, card } = open(data);
+    expect(card()).toContain('Відпочинок');
     send(more);
     expect(chosen()).toEqual([dayNumber(TODAY)]);
+    expect(card()).toContain('Підтягування 6');
     day('2026-03-19').click();
     send(data);
     vi.setSystemTime(noon('2026-03-21'));
@@ -636,12 +657,17 @@ describe('strength-log-panel', () => {
     expect(chosen()).toEqual([dayNumber('2026-03-19')]);
   });
 
-  it('marks the new today when the day changes', () => {
-    const { $, stateChange } = open(log([workout('2026-03-18', [5])]));
+  it('goes to the new today when the day changes, also after today was clicked', () => {
+    const { $, stateChange, chosen, day } = open(log([workout('2026-03-18', [5])]));
+    const passes = (d) => { vi.setSystemTime(noon(d)); stateChange(); };
     expect(+$('[aria-current]').dataset.d).toBe(dayNumber(TODAY));
-    vi.setSystemTime(noon('2026-03-21'));
-    stateChange();
+    passes('2026-03-21');
     expect(+$('[aria-current]').dataset.d).toBe(dayNumber('2026-03-21'));
+    expect(chosen()).toEqual([dayNumber('2026-03-21')]);
+    day('2026-03-18').click();
+    day('2026-03-21').click();
+    passes('2026-03-22');
+    expect(chosen()).toEqual([dayNumber('2026-03-22')]);
   });
 
   it('shows a workout after midnight in Kyiv under its Kyiv day', () => {
