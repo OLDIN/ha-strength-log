@@ -222,7 +222,7 @@ export class StrengthLogPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this.shadowRoot.innerHTML = `<style>${CSS}</style><header><button aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg></button><span>Сила</span></header><main></main>`;
-    this.s = { day: null, m: null, past: PAST }; // day: null follows the last workout
+    this.s = { day: null, m: null, past: PAST }; // day: null follows today
     const r = this.shadowRoot;
     this.$ = (q) => r.querySelector(q);
     this.$$ = (q) => r.querySelectorAll(q);
@@ -260,7 +260,7 @@ export class StrengthLogPanel extends HTMLElement {
   }
 
   today() { return dayOf(new Date(), this._hass.config?.time_zone); }
-  get day() { return this.s.day ?? this.model.last; }
+  get day() { return this.s.day ?? this.model.today; }
   /** The day of the figure and the table. Only the phone knows what will be done until a day to come, so there it is today. */
   get seen() { return Math.min(this.day, this.model.today); }
 
@@ -313,7 +313,7 @@ export class StrengthLogPanel extends HTMLElement {
     if (to) { e.preventDefault(); this.pick(+to.dataset.d); to.focus(); }
   }
   aim(m) { this.s.m = this.s.m === m ? null : m; this.paint(); }
-  pick(day, scroll) { this.s.day = day; this.paint(); if (scroll) this.center(); }
+  pick(day, scroll) { this.s.day = day === this.model.today ? null : day; this.paint(); if (scroll) this.center(); }
   center() {
     const strip = this.$('.strip'), day = this.$('.day[aria-pressed=true]');
     if (day) strip.scrollLeft = day.offsetLeft - (strip.clientWidth - day.offsetWidth) / 2;
